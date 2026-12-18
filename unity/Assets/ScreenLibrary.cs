@@ -20,8 +20,6 @@ public abstract partial class GameScreen {
  }
 
  void LibraryHeader(string title,Action leave,int colour){
-  Picture("arena",0,0,400,800);
-  Box(0,0,400,800,"9B151322",0);
   Picture("dark",84,6,236,58);
   T(103,11,198,47,title,23,Gold,true);
   Button(5,14,80,44,"Back",leave);
@@ -97,8 +95,7 @@ public abstract partial class GameScreen {
  }
  void ArtOption(int x,int direction){
   int index=Step(Array.IndexOf(artwork,edit.art),direction,artwork.Length);
-  Picture("page0",x+9,92,83,87);
-  Picture(artwork[index],x+18,102,65,65);
+  SpellPage(artwork[index],edit.colour,x+9,87,83,111);
   Button(x,175,101,40,direction<0?"Prev art":"Next art",()=>edit.art=artwork[index],false,13);
  }
  void Edit(){
@@ -107,7 +104,7 @@ public abstract partial class GameScreen {
   ArtOption(284,1);
   Tile(edit,138,68,124,151,false);
   Button(37,224,326,48,"Rename   ·   "+edit.name,()=>Rename(edit.name,s=>edit.name=s.Trim()));
-  Picture("page0",10,275,380,410);
+  Picture("page"+edit.colour,10,275,380,410);
   InkControl(307,"School   ·   "+(edit.school==""?"None":edit.school),n=>edit.school=schools[Step(Array.IndexOf(schools,edit.school),n,schools.Length)]);
   InkControl(351,"Primary   ·   "+Colours[edit.colour],n=>{
    edit.colour=Step(edit.colour,n,3);

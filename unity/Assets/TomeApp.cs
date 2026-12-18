@@ -39,15 +39,30 @@ public sealed class TomeApp : MonoBehaviour {
   yield return new WaitForSeconds(.4f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../field.png");
   yield return new WaitForSeconds(.4f);
+  ui.testTap=new Vector2(313,372);
+  yield return new WaitForSeconds(.5f);
+  ScreenCapture.CaptureScreenshot(Application.dataPath+"/../quest.png");
+  yield return new WaitForSeconds(.2f);
+  ui.testTap=new Vector2(40,100);
+  yield return new WaitForSeconds(.2f);
   for(int i=0;i<60&&!ui.Finished;i++){
-   ui.testTap=new Vector2(42,571);
+   ui.testTap=new Vector2(75,712);
    yield return new WaitForSeconds(.1f);
-   ui.testTap=new Vector2(323,470);
-   yield return new WaitForSeconds(.1f);
+   if(i==0){
+    yield return new WaitForSeconds(.25f);
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../ready.png");
+    yield return new WaitForSeconds(.2f);
+   }
+   ui.testTap=new Vector2(295,530);
+   if(i==0){
+    yield return new WaitForSeconds(.22f);
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../lifting.png");
+   }
+   yield return new WaitForSeconds(.43f);
    if(i==0){yield return new WaitForSeconds(.25f); ScreenCapture.CaptureScreenshot(Application.dataPath+"/../tome.png");yield return new WaitForSeconds(.2f);}
-   ui.testTap=new Vector2(201,751);
+   ui.testTap=new Vector2(200,610);
    yield return new WaitForSeconds(.1f);
-   ui.testTap=new Vector2(201,751);
+   ui.testTap=new Vector2(201,777);
    if(i==0){
     yield return new WaitForSeconds(.5f);
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../charge.png");
@@ -57,8 +72,9 @@ public sealed class TomeApp : MonoBehaviour {
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../result.png");
     yield return new WaitForSeconds(.3f);
    }else yield return new WaitForSeconds(2.5f);
-   if(!ui.Finished)ui.testTap=new Vector2(201,751);
+   if(!ui.Finished)ui.testTap=new Vector2(201,777);
    yield return new WaitForSeconds(.2f);
+   if(i==2){ScreenCapture.CaptureScreenshot(Application.dataPath+"/../learned.png");yield return new WaitForSeconds(.15f);}
   }
   Debug.Log("Duel finished: "+ui.Finished);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../finish.png");
@@ -76,16 +92,26 @@ public sealed class TomeApp : MonoBehaviour {
   ui.testTap=new Vector2(200,752);
   yield return new WaitForSeconds(.6f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../board.png");
+  if(Environment.GetCommandLineArgs().Contains("-checkScale")){
+   yield return new WaitForSeconds(.45f);
+   Screen.SetResolution(456,989,FullScreenMode.Windowed);
+   yield return new WaitForSeconds(.8f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../board-large.png");
+  }
  }
  void OnGUI(){
   if(ui==null)return;
   var safe=Screen.safeArea;
-  float scale=Mathf.Min(safe.width/400,safe.height/800);
+  float scale=Mathf.Min(safe.width/400,safe.height/GameScreen.CanvasHeight);
   if(scale<=0)return;
-  GUI.matrix=Matrix4x4.TRS(new Vector3(safe.center.x-200*scale,Screen.height-safe.center.y-400*scale,0),Quaternion.identity,Vector3.one*scale);
   var e=Event.current;
-  Vector2 tap=e.type==EventType.MouseUp&&e.button==0?e.mousePosition:new Vector2(-1,-1);
-  ui.Draw(tap,scale);
+  var original=GUI.matrix;
+  var canvas=Matrix4x4.TRS(new Vector3(safe.center.x-200*scale,Screen.height-safe.center.y-GameScreen.CanvasHeight*.5f*scale,0),Quaternion.identity,Vector3.one*scale);
+  Vector2 pointer=canvas.inverse.MultiplyPoint3x4(e.mousePosition);
+  GUI.matrix=canvas;
+  try{
+   ui.Draw(e.type==EventType.MouseUp&&e.button==0?pointer:new Vector2(-1,-1),pointer);
+  }finally{GUI.matrix=original;}
  }
  class Board:GameScreen {
   public Vector2 testTap=new Vector2(-1,-1);
@@ -112,6 +138,97 @@ public sealed class TomeApp : MonoBehaviour {
    float sw=sheet=="open"?1024:sheet=="wizards"?1774:1536;
    float sh=sheet=="open"?1536:sheet=="wizards"?887:1024;
    atlas[name]=(t,new Rect(x/sw,1-(y+h)/sh,w/sw,h/sh));
+  }
+  // Cache a page only when it is shown. The text stays live when editing or switching colours.
+  readonly Material pageMaterial=new Material(Resources.Load<Shader>("Design/SpellPage"));
+  readonly Dictionary<(string,int),RenderTexture> pages=new Dictionary<(string,int),RenderTexture>();
+  static readonly Vector4[] ribbons={
+   new Vector4(.810f,.066f,0,0),new Vector4(.798f,.069f,1,0),new Vector4(.797f,.066f,2,0)
+  };
+  protected override void SpellPage(string art,int colour,float x,float y,float w,float h){
+   if(Event.current.type!=EventType.Repaint)return;
+   bool fanned=w<=102;
+   var key=(art,colour+(fanned?3:0));
+   if(!pages.TryGetValue(key,out var page)){
+    page=new RenderTexture(288,416,0,RenderTextureFormat.ARGB32){
+     useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear
+    };
+    pages.Add(key,page);
+   }
+   if(!page.IsCreated()){
+    var sheet=atlas["page"+colour];
+    var uv=sheet.rect;
+    pageMaterial.SetTexture("_Pages",sheet.texture);
+    pageMaterial.SetVector("_Region",new Vector4(uv.x,uv.y,uv.width,uv.height));
+    pageMaterial.SetVector("_Ribbon",ribbons[colour]);
+    pageMaterial.SetFloat("_Fan",fanned?1:0);
+    var previous=RenderTexture.active;
+    Graphics.Blit(images[art],page,pageMaterial);
+    RenderTexture.active=previous;
+   }
+   GUI.DrawTexture(new Rect(x,y,w,h),page);
+  }
+  // A projective texture pass keeps the far edge of a resting cover narrower.
+  // Cache the finite set of pitch angles instead of redrawing each cover each frame.
+  readonly Material coverMaterial=new Material(Resources.Load<Shader>("Design/Cover"));
+  readonly RenderTexture[,,] covers=new RenderTexture[3,9,2];
+  readonly int[,,] coverNumbers=new int[3,9,2];
+  protected override void TiltedTome(int colour,float cx,float cy,float w,float h,float tilt){
+   EngravedTome(colour,cx,cy,w,h,tilt,-1);
+  }
+  protected override void EngravedTome(int colour,float cx,float cy,float w,float h,float tilt,int count){
+   if(Event.current.type!=EventType.Repaint)return;
+   int pitch=Mathf.RoundToInt(Mathf.Clamp01(tilt)*8);
+   // Keep two cached impressions per cover for the two sides of the field.
+   int slot=coverNumbers[colour,pitch,0]==count?0:coverNumbers[colour,pitch,1]==count?1:cy<120?0:1;
+   var cover=covers[colour,pitch,slot];
+   if(!cover)cover=covers[colour,pitch,slot]=new RenderTexture(256,288,0,RenderTextureFormat.ARGB32){
+    useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear
+   };
+   if(!cover.IsCreated()||coverNumbers[colour,pitch,slot]!=count){
+    coverNumbers[colour,pitch,slot]=count;
+    coverMaterial.SetTexture("_Digits",images["Numerals"]);
+    coverMaterial.SetFloat("_Count",count);
+    var piece=atlas["tome"+colour];
+    var uv=piece.rect;
+    coverMaterial.SetVector("_Region",new Vector4(uv.x,uv.y,uv.width,uv.height));
+    coverMaterial.SetFloat("_Pitch",pitch/8f);
+    var previous=RenderTexture.active;
+    Graphics.Blit(piece.texture,cover,coverMaterial);
+    RenderTexture.active=previous;
+   }
+   GUI.DrawTexture(new Rect(cx-w*.5f,cy-h*.5f,w,h),cover);
+  }
+  readonly Material tableMaterial=new Material(Resources.Load<Shader>("Design/Table"));
+  readonly Dictionary<int,RenderTexture> surfaces=new Dictionary<int,RenderTexture>();
+  void TablePiece(Rect bounds,int id,Vector4 shape){
+   if(Event.current.type!=EventType.Repaint)return;
+   if(!surfaces.TryGetValue(id,out var rt)){
+    rt=new RenderTexture(id<4?256:448,id<4?224:320,0,RenderTextureFormat.ARGB32){
+     useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear
+    };
+    surfaces.Add(id,rt);
+   }
+   if(!rt.IsCreated()){
+    var piece=atlas["scroll"];
+    var uv=piece.rect;
+    tableMaterial.SetVector("_Region",new Vector4(uv.x,uv.y,uv.width,uv.height));
+    tableMaterial.SetVector("_Shape",shape);
+    var previous=RenderTexture.active;
+    Graphics.Blit(piece.texture,rt,tableMaterial);
+    RenderTexture.active=previous;
+   }
+   GUI.DrawTexture(bounds,rt);
+  }
+  protected override void TomeSocket(bool own,float cx,float cy,float w,float h,bool selected){
+   var r=new Rect(cx-w*.80f,cy-h*.78f,w*1.6f,h*1.56f);
+   TablePiece(r,(own?2:0)+(selected?1:0),new Vector4(0,0,selected?1:0,own?1:0));
+  }
+  protected override void ScrollPaper(float cx,float cy,float width,float height,float tilt){
+   int pitch=Mathf.RoundToInt(Mathf.Clamp(tilt,-1,1)*4);
+   if(pitch==0){base.ScrollPaper(cx,cy,width,height,0);return;}
+   var r=new Rect(cx-width*.5f,cy-height*.5f,width,height);
+   TablePiece(r,8+pitch,new Vector4(1,pitch/4f,0,0));
   }
   Font serif,body;
   const string Key="library-v1";
@@ -150,10 +267,15 @@ public sealed class TomeApp : MonoBehaviour {
    Slice("hero","wizards",0,0,860,854);
    Slice("pip","wizards",878,93,896,760);
    Slice("page0","pages",13,150,494,776);
+   Slice("slip","pages",13,580,494,191);
    Slice("page1","pages",514,150,485,776);
    Slice("page2","pages",1011,150,514,776);
-   for(int i=0;i<3;i++)Slice("open"+i,"open",42,19+i*501,939,477);
-   images["card-back"]=Resources.Load<Texture2D>("card-back");
+   for(int i=0;i<3;i++){
+    Slice("open"+i,"open",42,19+i*501,939,477);
+    Slice("leafL"+i,"open",42,19+i*501,470,477);
+    Slice("leafR"+i,"open",512,19+i*501,469,477);
+   }
+
    for(int k=0;k<3;k++){
     var samples=new float[k==0?4400:24000];
     for(int i=0;i<samples.Length;i++){
@@ -178,37 +300,89 @@ public sealed class TomeApp : MonoBehaviour {
   protected override void Box(float x,float y,float w,float h,string colour,float radius=10){
    GUI.DrawTexture(new Rect(x,y,w,h),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,Paint(colour),0,Mathf.Min(radius,w/2,h/2));
   }
+  protected override void PileNumber(int x,int y,int count,float alpha){
+   Color old=GUI.color;
+   GUI.color=new Color(1,1,1,alpha);
+   if(count==0)Box(x+7,y+14,32,36,Paper,8);
+   base.PileNumber(x,y,count,alpha);
+   GUI.color=old;
+  }
+  protected override void PageLine(float x,float y,float w,float h,string text,int size,string colour,bool title=false){
+   style.alignment=TextAnchor.MiddleLeft;
+   Text(x,y,w,h,text,size,colour,title);
+   style.alignment=TextAnchor.MiddleCenter;
+  }
   protected override void Text(float x,float y,float w,float h,string text,int size,string colour,bool title=false){
+   // Rasterize the font in physical pixels, independent of the logical board size.
+   var transform=GUI.matrix;
+   float px=Mathf.Sqrt(transform.m00*transform.m00+transform.m10*transform.m10);
+   GUI.matrix=transform*Matrix4x4.Scale(new Vector3(1/px,1/px,1));
+   x=Mathf.Round(x*px);y=Mathf.Round(y*px);w*=px;h*=px;
    style.normal.textColor=Paint(colour);
    style.font=title?serif:body;style.fontStyle=FontStyle.Normal;
-   style.fontSize=Math.Min(Mathf.CeilToInt(h),Mathf.RoundToInt(size*(title?1.11f:1.2f)));
+   style.fontSize=Math.Min(Mathf.CeilToInt(h),Mathf.RoundToInt(size*px*(title?1.11f:1.2f)));
    var content=new GUIContent(text);
-   while(style.fontSize>9&&style.CalcSize(content).x>w-2)style.fontSize--;
+   while(style.fontSize>Math.Max(5,5*px)&&style.CalcSize(content).x>w-2)style.fontSize--;
    if(Paint(colour).grayscale>.53f){
     style.normal.textColor=new Color(.1f,.04f,.07f,.86f);
     GUI.Label(new Rect(x+.55f,y+1.15f,w,h),content,style);
     style.normal.textColor=Paint(colour);
    }
    GUI.Label(new Rect(x,y,w,h),content,style);
+   GUI.matrix=transform;
   }
   protected override void Picture(string asset,float x,float y,float w,float h){
    Rect r=new Rect(x,y,w,h);
    if(atlas.TryGetValue(asset,out var piece))GUI.DrawTextureWithTexCoords(r,piece.texture,piece.rect);
-   else if(asset=="shadow"||asset=="glow"||asset=="arena"||asset=="logo")GUI.DrawTexture(r,images[asset]);
+   else if(asset=="stack"||asset=="shadow"||asset=="glow"||asset=="arena"||asset=="playmat"||asset=="logo")GUI.DrawTexture(r,images[asset]);
    else GUI.DrawTexture(r,images[asset],ScaleMode.ScaleAndCrop,true,0,Color.white,0,6);
   }
-  public void Draw(Vector2 tap,float scale){
+  readonly Material skyMaterial=new Material(Resources.Load<Shader>("Design/Sky"));
+  RenderTexture sky;
+  float skyFrame=-1;
+  void DrawSky(){
+   if(Event.current.type!=EventType.Repaint)return;
+   if(!sky)sky=new RenderTexture(768,1665,0,RenderTextureFormat.ARGB32);
+   if(!sky.IsCreated()||Time.unscaledTime-skyFrame>=1/30f){
+    skyFrame=Time.unscaledTime;
+    skyMaterial.SetFloat("_Moment",skyFrame);
+    var previous=RenderTexture.active;
+    Graphics.Blit(images["playmat"],sky,skyMaterial);
+    RenderTexture.active=previous;
+   }
+   GUI.DrawTexture(new Rect(0,0,400,CanvasHeight),sky);
+  }
+  public void Draw(Vector2 tap,Vector2 pointer){
+   var e=Event.current;
+   float py=pointer.y-Inset;
+   if(e.type==EventType.MouseDown&&e.button==0){
+    pointerDown=true;
+    if(rename==null)Grab(pointer.x,py);
+   }
+   if(e.type==EventType.MouseDrag&&pointerDown)DragTo(pointer.x,py);
+   if(e.type==EventType.MouseLeaveWindow||!Application.isFocused||
+      (e.type==EventType.KeyDown&&e.keyCode==KeyCode.Escape)||
+      (e.type==EventType.MouseDown&&e.button==1)){
+    pointerDown=false;CancelDrag();
+   }
+   if(e.rawType==EventType.MouseUp&&e.button==0){
+    bool pressed=pointerDown;
+    pointerDown=false;
+    if(!pressed||Drop(pointer.x,py)){e.Use();return;}
+   }
    if(style==null)style=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,padding=new RectOffset(),richText=false,wordWrap=false,clipping=TextClipping.Overflow};
    if(Event.current.type!=EventType.Repaint&&Event.current.type!=EventType.MouseUp&&rename==null)return;
    if(rename==null&&Event.current.type==EventType.MouseUp&&tap.x<0)return;
    if(rename!=null)tap=new Vector2(-1,-1);
+   tap.y-=Inset;
    if(testTap.x>=0){tap=testTap;testTap=new Vector2(-1,-1);}
-   mouseX=Event.current.mousePosition.x;mouseY=Event.current.mousePosition.y;
-   GUI.BeginGroup(new Rect(0,0,400,800));
+   mouseX=pointer.x;mouseY=pointer.y-Inset;
+   if(Background=="sky")DrawSky();else Picture(Background,0,0,400,CanvasHeight);
+   // A logical GUI group would clip physical-pixel text on larger windows.
+   GUI.matrix*=Matrix4x4.Translate(Vector3.up*Inset);
    Frame(tap.x,tap.y,Time.unscaledTime);
-   GUI.EndGroup();
    if(rename!=null){
-    Box(0,0,400,800,"E5111021",0);
+    Box(0,-Inset,400,CanvasHeight,"E5111021",0);
     var field=new GUIStyle(GUI.skin.textField){font=body,fontSize=23,alignment=TextAnchor.MiddleCenter};
     input=GUI.TextField(new Rect(24,151,352,60),input,22,field);
     var button=new GUIStyle(GUI.skin.button){font=serif,fontSize=21};

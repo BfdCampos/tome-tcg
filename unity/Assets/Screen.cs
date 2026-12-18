@@ -12,7 +12,8 @@ public abstract partial class GameScreen {
  protected abstract void Sound(int note);
  protected Library lib=new Library();
  protected float time;
- const string Ink="171829",Panel="292942",Gold="FFD487",Paper="FFF2D7",Dim="BBBBD4",Light="41415E",Mint="8CE2BB";
+ protected bool pointerDown;
+ protected const string Ink="171829",Panel="292942",Gold="FFD487",Paper="FFF2D7",Dim="BBBBD4",Light="41415E",Mint="8CE2BB";
  static string[] hue={"FF9278",Mint,"87CAFF"}, tone={"823E40","245749","274E78"};
  string page="home",back;
  float tx,ty,started;
@@ -29,13 +30,49 @@ public abstract partial class GameScreen {
  void Tap(float x,float y,float w,float h,Action f){
   if(tx>=x&&tx<x+w&&ty>=y&&ty<y+h)action=f;
  }
+ // Key on the resting slot, never the caption (which can change during a click).
+ readonly Dictionary<(string,float,float),(float hover,float press,float last)> buttonMotion=
+  new Dictionary<(string,float,float),(float,float,float)>();
  void Button(float x,float y,float w,float h,string s,Action f,bool gold=false,int size=15){
-  Picture("shadow",x,y+h*.25f,w,h);
-  Picture(gold&&f!=null?"gold":"dark",x,y,w,h);
-  T(x+w*.12f,y,w*.76f,h,s,size,f==null?Dim:gold?Ink:Paper,true);
+  // Draw the moving surface independently of the fixed touch target.
   Tap(x,y,w,h,f);
+  bool over=f!=null&&mouseX>=x&&mouseX<x+w&&mouseY>=y&&mouseY<y+h;
+  var slot=(page,x,y);
+  bool known=buttonMotion.TryGetValue(slot,out var motion);
+  float dt=time-motion.last;
+  if(!known||motion.last<started||dt>.25f){
+   motion=default;
+   dt=1f/60;
+  }
+  float hover=motion.hover+((over?1:0)-motion.hover)*(1-(float)Math.Exp(-18*dt));
+  float press=motion.press+((over&&pointerDown?1:0)-motion.press)*(1-(float)Math.Exp(-38*dt));
+  buttonMotion[slot]=(hover,press,time);
+
+  bool gilded=gold&&f!=null;
+  float light=hover*(1-press);
+  float cx=x+w*.5f,cy=y+h*.5f;
+  float scale=1+light*(page=="open"&&y==81?.014f:.034f)-.046f*press;
+  float bw=w*scale,bh=h*scale,bx=cx-bw*.5f,by=cy-bh*.5f;
+  float depth=1+.16f*light-.31f*press;
+  Picture("shadow",cx-w*depth*.5f,cy-h*.25f,w*depth,h*depth);
+  if(gilded||light>.01f){
+   float halo=(gilded?1.36f:1)+light*.42f-.36f*press;
+   Picture("glow",cx-bw*halo*.5f,cy-bh*halo*.5f,bw*halo,bh*halo);
+  }
+  Picture(gilded?"gold":"dark",bx,by,bw,bh);
+  // Catch light on the two brass end caps as the face lifts.
+  if(light>.02f){
+   float r=bh*.35f*light;
+   for(int side=-1;side<=1;side+=2)
+    Picture("glow",cx+side*bw*.42f-r,cy-r,r*2,r*2);
+  }
+  T(bx+bw*.12f,by+press*1.2f,bw*.76f,bh,s,(int)Math.Round(size*scale),
+    f==null?Dim:gilded?Ink:Paper,true);
  }
- void Bottom(string s,Action f)=>Button(18,730,364,54,s,f,true,18);
+ public const float CanvasHeight=400f*852/393;
+ protected string Background=>page=="home"?"arena":page=="field"||page=="book"||page=="clash"||page=="result"||page=="help"||page=="quests"?"sky":"playmat";
+ protected float Inset=>page=="field"||page=="book"||page=="quests"||page=="result"||page=="clash"||(page=="help"&&back=="field")?14:(CanvasHeight-800)/2;
+ void Bottom(string s,Action f)=>Button(18,page=="field"?760:730,364,60,s,f,true,18);
  void Go(string next){page=next;offset=0;started=time;}
  void Header(string title,string dest="home"){
   Button(14,14,65,43,"Back",()=>Go(dest));
@@ -43,7 +80,7 @@ public abstract partial class GameScreen {
  }
  public void Frame(float x,float y,float clock){
   tx=x;ty=y;time=clock;action=null;
-  Box(0,0,400,800,Ink,0);
+
   switch(page){
    case "home":Home();break;
    case "open":Opening();break;
@@ -62,24 +99,70 @@ public abstract partial class GameScreen {
   game=new Match(lib,Environment.TickCount);swap.Clear();quest=0;Go("open");
  }
  void Next(){
-  play=new Move();enemy=game.Think(pip,me);Go("field");
+  ResetHand();play=new Move();enemy=game.Think(pip,me);Go("field");
  }
  static string Plus(int n)=>n<0?n.ToString():"+"+n;
  protected virtual void Rotate(float degrees,float x,float y){}
  protected virtual void Wizard(bool hero,float x,float y,float w,float h,float charge,float release,float hurt,int colour,out float tipX,out float tipY){
   tipX=x;tipY=y;
  }
- void Tile(Card d,int x,int y,int w,int h,bool selected){
+ protected abstract void SpellPage(string art,int colour,float x,float y,float w,float h);
+ // Keep the third line short enough for the potency on an open page.
+ static readonly string[][] faceRules={
+  new[]{"Win to deal","power plus","potency."},
+  new[]{"Win or tie to","deal 3 extra","damage."},
+  new[]{"If you win,","gain 7 points","of shield."},
+  new[]{"Each win adds","2 potency to","this spell."},
+  new[]{"Win to dampen","their top spell","next turn."},
+  new[]{"If you win,","deal 2 extra","damage."},
+  new[]{"Top aura adds","2 damage to","red spells."},
+  new[]{"If you lose,","gain 2 points","of shield."},
+  new[]{"At 10 HP or","less, add 20","potency."},
+  new[]{"Win to return","their top spell","to hand."},
+  new[]{"Win to draw 1,","then bury 1","at random."},
+  new[]{"Top aura adds","3 to hits with","no spell."},
+  new[]{"Add 1 potency","per red spell","in play."},
+  new[]{"Win to seal","their strongest","for 1 turn."},
+  new[]{"On a win, lock","their red tome","next turn."},
+  new[]{"If you win,","bury their","top spell."},
+  new[]{"Win to destroy","this and their","top blue."},
+  new[]{"If you lose","the clash,","heal 3 HP."},
+  new[]{"Prepare to draw","1, then bury 1","at random."}
+ };
+ void Tile(Card d,int x,int y,int w,int h,bool selected,int variant=-1){
+  int c=variant<0?d.colour:variant;
   Picture("shadow",x-w*.14f,y+h*.6f,w*1.38f,h*.56f);
   if(selected)Picture("glow",x-w*.45f,y-h*.34f,w*1.9f,h*1.8f);
-  Picture("page"+d.colour,x,y,w,h);
-  float ax=x+.12f*w,ay=y+.19f*h,aw=.76f*w,ah=h*.39f;
-  Box(ax-1,ay-1,aw+2,ah+2,"906332",4);
-  Picture(d.art,ax,ay,aw,ah);
-  T(x+w*.085f,y+h*.595f,w*.83f,h*.18f,d.name,w<96?14:17,"492515",true);
-  string v=Colours[d.colour]+" "+Plus(d.potency);
-  if(d.alt>=0)v=v.Substring(0,1)+Plus(d.potency)+" / "+Colours[d.alt][0]+Plus(d.altPower);
-  T(x+w*.07f,y+h*.765f,w*.86f,h*.16f,v,w<96?12:15,tone[d.colour]);
+  SpellPage(d.art,c,x,y,w,h);
+  var rules=faceRules[d.Skill(c)];
+  // In the fan the next leaf covers 26px plus a little more near the foot.
+  // Keep the rules inside the revealed strip and move both values above it.
+  bool fanned=w<=102;
+  float left=x+w*.077f;
+  float width=w*(fanned?.60f:.838f);
+  int size=(int)Math.Round(w*(fanned?.082f:.09f));
+  int titleSize=(int)Math.Round(w*(fanned?.107f:.119f));
+  PageLine(left,y+h*.555f,width,h*.103f,d.name,titleSize,"422116",true);
+  Box(left,y+h*.658f,width,.7f,"7B845528",0);
+  PageLine(left,y+h*.667f,width,h*.092f,rules[0],size,"39221A");
+  PageLine(left,y+h*.759f,width,h*.092f,rules[1],size,"39221A");
+  PageLine(left,y+h*.851f,fanned?width:w*.565f,h*.092f,rules[2],size,"39221A");
+  float badgeW=w*.225f,badgeH=h*.125f;
+  void Badge(int colour,float offset){
+   float bx=left+offset,by=y+h*.05f;
+   Box(bx-1,by-1,badgeW+2,badgeH+2,"FFDA89",badgeH*.29f);
+   Box(bx,by,badgeW,badgeH,tone[colour],badgeH*.25f);
+   T(bx,by,badgeW,badgeH,Plus(d.Value(colour)),(int)Math.Round(w*.112f),Paper,true);
+  }
+  if(fanned)Badge(c,0);
+  else T(x+w*.675f,y+h*.83f,w*.24f,h*.125f,Plus(d.Value(c)),(int)Math.Round(w*.128f),tone[c],true);
+  if(d.alt>=0){
+   int other=c==d.alt?d.colour:d.alt;
+   Badge(other,fanned?badgeW+3:0);
+  }
+ }
+ protected virtual void PageLine(float x,float y,float w,float h,string text,int size,string colour,bool title=false){
+  Text(x,y,w,h,text,size,colour,title);
  }
 }
 }

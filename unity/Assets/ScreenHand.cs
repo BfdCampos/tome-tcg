@@ -1,0 +1,139 @@
+using System;
+
+namespace Tome {
+public abstract partial class GameScreen {
+ const float LiftTime=.18f;
+ float[] lift=Array.Empty<float>();
+ float handTime;
+ int front=-1;
+ void ResetHand(){
+  grabbed=dragged=returning=null;
+  front=-1;
+  handTime=time;
+  lift=new float[me.hand.Count];
+ }
+ Spell grabbed,dragged,returning;
+ float downX,downY,dragX,dragY,lean,releaseAt;
+ int dropTarget=-1,releasedInto=-1;
+ float Centre(int i){
+  int n=me.hand.Count;
+  return 200+(i-(n-1)*.5f)*Math.Min(72,288f/Math.Max(1,n-1));
+ }
+ float Arc(int i)=>(Centre(i)-200)/125;
+ float RestY(int i)=>684+14*Arc(i)*Arc(i);
+ int HandSlot(float x,float y){
+  if(page!="field"||me.hand.Count==0)return -1;
+  int n=me.hand.Count;
+  float step=Math.Min(72,288f/Math.Max(1,n-1)),first=Centre(0);
+  if(x<first-49||x>400-first+49)return -1;
+  int slot=Math.Max(0,Math.Min(n-1,(int)Math.Floor((x-first)/step+.5f)));
+  float d=y-RestY(slot);
+  if(d>=-68&&d<=72)return slot;
+  if(front>=0&&lift[front]>.05f&&Math.Abs(x-Centre(front))<68&&y>=595&&y<761)return front;
+  return -1;
+ }
+ public void Grab(float x,float y){
+  int i=HandSlot(x,y);
+  if(i<0)return;
+  grabbed=me.hand[i];returning=null;
+  downX=dragX=x;downY=dragY=y;lean=0;
+ }
+ public void DragTo(float x,float y){
+  if(grabbed==null)return;
+  if(dragged==null&&(x-downX)*(x-downX)+(y-downY)*(y-downY)<36)return;
+  dragged=grabbed;
+  lean=.65f*lean+.35f*Math.Min(11,Math.Max(-11,(x-dragX)*.8f));
+  dragX=x;dragY=y;
+  dropTarget=-1;
+  for(int c=0;c<3;c++){
+   if(c!=dragged.card.colour&&c!=dragged.card.alt)continue;
+   if(Math.Abs(x-SlotX(c))<56&&y>=474&&y<596)dropTarget=c;
+  }
+ }
+ public bool Drop(float x,float y){
+  DragTo(x,y);
+  bool consumed=dragged!=null;
+  if(consumed&&dropTarget>=0){
+   Prepare(dragged,dropTarget);
+   dismissed=dropTarget;
+   Sound(0);
+  }
+  ReleasePage(dropTarget);
+  return consumed;
+ }
+ public void CancelDrag()=>ReleasePage(-1);
+ void ReleasePage(int destination){
+  if(dragged!=null){
+   returning=dragged;releaseAt=time;releasedInto=destination;
+  }
+  grabbed=dragged=null;dropTarget=-1;
+ }
+ void FloatingPage(){
+  var s=dragged??returning;
+  if(s==null)return;
+  int i=me.hand.IndexOf(s);
+  if(i<0)return;
+  int target=dragged!=null?dropTarget:releasedInto;
+  float t=dragged!=null?0:Unit((time-releaseAt)/.21f);
+  float e=1-(1-t)*(1-t)*(1-t);
+  float cx=Math.Max(26,Math.Min(374,dragX));
+  float cy=Math.Max(46,Math.Min(787,dragY-42));
+  bool accepted=target>=0;
+  float endX=accepted?SlotX(target):Centre(i),endY=accepted?SlotY(target):RestY(i);
+  cx+=(endX-cx)*e;cy+=(endY-cy)*e;
+  float angle=lean*(1-e)+e*(accepted?0:Arc(i)*10);
+  int w=(int)(132-e*(accepted?116:34)),h=(int)(166-e*(accepted?145:32));
+  int colour=accepted?target:s.card.colour;
+  Rotate(angle,cx,cy);
+  Picture("shadow",cx-w*.66f,cy-h*.33f,w*1.34f,h*1.18f);
+  if(w>102)Tile(s.card,(int)cx-w/2,(int)cy-h/2,w,h,true,colour);
+  else SpellPage(s.card.art,colour,cx-w*.5f,cy-h*.5f,w,h);
+  Rotate(-angle,cx,cy);
+  if(accepted&&t>0){
+   float r=Wave(t*3.14159f)*42;
+   Picture("glow",endX-r,endY-r,r*2,r*2);
+  }
+ }
+ // Hit slots stay still as the pages move. A continuous swipe in either direction
+ // can therefore cross the fan without the expanded page taking over its neighbours.
+ void Hand(){
+  int n=me.hand.Count;
+  if(n==0)return;
+  if(lift.Length!=n)ResetHand();
+  if(returning!=null&&time-releaseAt>=.21f)returning=null;
+  int tapped=HandSlot(tx,ty);
+  if(tapped>=0){
+   var chosen=me.hand[tapped];
+   action=()=>{if(play.prepare==chosen)play=new Move();else Prepare(chosen,chosen.card.colour);};
+  }
+  int focus=dragged==null?HandSlot(mouseX,mouseY):-1;
+  if(focus<0&&page=="field")focus=me.hand.IndexOf(play.prepare);
+  float delta=Unit((time-handTime)/LiftTime);
+  handTime=time;
+  if(focus>=0)front=focus;
+  for(int i=0;i<n;i++){
+   lift[i]=Unit(lift[i]+(i==focus?delta:-delta));
+   if(i!=front)DrawPage(i);
+  }
+  if(front>=0){
+   DrawPage(front);
+   if(lift[front]==0)front=-1;
+  }
+
+  void DrawPage(int i){
+   var s=me.hand[i];
+   if(s==dragged||s==returning)return;
+   bool selected=s==play.prepare;
+   float t=lift[i],e=t*t*(3-2*t);
+   float angle=Arc(i)*10*(1-e);
+   float cx=Centre(i),cy=RestY(i);
+   cx+=e*(Math.Max(80,Math.Min(320,cx))-cx);
+   cy+=e*(678-cy);
+   int w=(int)Math.Round(98+34*e),h=(int)Math.Round(134+32*e);
+   Rotate(angle,cx,cy);
+   Tile(s.card,(int)Math.Round(cx-w*.5f),(int)Math.Round(cy-h*.5f),w,h,selected,selected?play.into:s.card.colour);
+   Rotate(-angle,cx,cy);
+  }
+ }
+}
+}
