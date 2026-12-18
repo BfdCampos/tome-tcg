@@ -134,9 +134,9 @@ class TestScreen:GameScreen {
  readonly System.Collections.Generic.List<(float x,float y,float w,float h)> pages=new();
  readonly System.Collections.Generic.List<(string art,int colour,int mask)> ribbons=new();
  readonly System.Collections.Generic.List<(string art,int element,float strength)> infusions=new();
- readonly System.Collections.Generic.List<(float x,float y,string tone)> badges=new();
+ readonly System.Collections.Generic.List<(int page,float x,float y,float w,float h,string tone,int value)> badges=new();
  readonly System.Collections.Generic.List<(int x,int count,float alpha)> counters=new();
- readonly System.Collections.Generic.List<(int page,float y,string text)> rules=new();
+ readonly System.Collections.Generic.List<(int effect,string[] lines)> pageRules=new();
  readonly System.Collections.Generic.List<string> cardTitles=new();
  readonly System.Collections.Generic.List<(int slot,float width,float reveal,float facing,bool detailed,bool abandoning)> scrolls=new();
  readonly System.Collections.Generic.List<(float x,float y,float size,float angle,float tilt,bool rival)> leaves=new();
@@ -180,21 +180,34 @@ class TestScreen:GameScreen {
  protected override void Box(float x,float y,float w,float h,string c,float radius){
   if(c=="95100919"||((TestScreenName is "field" or "book")&&w>=400&&h>=CanvasHeight))
    throw new Exception("Full-screen tint obscured the tome backdrop");
-  if(c is "535966" or "823E40" or "245749" or "274E78")badges.Add((x,y,c));
  }
  protected override void SpellPage(string art,int colour,int mask,float x,float y,float w,float h){
-  if(colour<0||colour>2||mask<0||mask>7||string.IsNullOrEmpty(art))throw new Exception("Invalid spell page");
-  ribbons.Add((art,colour,mask));
-  infusions.Add((art,infusion,infusionStrength));
+  if(colour<0||colour>2||mask<0||mask>7||string.IsNullOrEmpty(art))throw new Exception("Invalid blank page");
+  if(TestScreenName=="field"){
+   if(w>102)throw new Exception("Missing printed details on enlarged page");
+   pages.Add((x,y,w,h));
+  }
+ }
+ protected override void PrintedPage(Card card,int effect,string[] rules,float x,float y,float w,float h){
+  if(string.IsNullOrWhiteSpace(card.name)||string.IsNullOrEmpty(card.art))throw new Exception("Invalid spell page");
+  if(rules.Length!=3||rules.Any(string.IsNullOrWhiteSpace)||!rules.SequenceEqual(TestRuleLines(effect)))
+   throw new Exception($"Wrong printed rules for {card.name}, effect {effect}");
+  int index=pageRules.Count;
+  ForBadges(card,(bx,by,bw,bh,tone,value)=>{
+   if(!(bx>=0&&by>=0&&bw>0&&bh>0&&bx+bw<=1&&by+bh<=.5f))
+    throw new Exception("Potency outside the top half of "+card.name);
+   if(badges.Any(b=>b.page==index&&bx<b.x+b.w&&bx+bw>b.x&&by<b.y+b.h&&by+bh>b.y))
+    throw new Exception("Overlapping badges on "+card.name);
+   badges.Add((index,bx,by,bw,bh,tone,value));
+  });
+  cardTitles.Add(card.name);
+  pageRules.Add((effect,rules));
+  ribbons.Add((card.art,card.FirstColour,card.BookmarkMask));
+  infusions.Add((card.art,infusion,infusionStrength));
   pages.Add((x,y,w,h));
  }
  protected override void Picture(string asset,float x,float y,float w,float h){
   pictures.Add((asset,w,rivalBook));
- }
- protected override void PageLine(float x,float y,float w,float h,string text,int size,string colour,bool title=false){
-  if(title)cardTitles.Add(text);
-  else rules.Add((pages.Count-1,y,text));
-  base.PageLine(x,y,w,h,text,size,colour,title);
  }
  protected override void Text(float x,float y,float w,float h,string s,int size,string colour,bool title){
   labels.Add((x+w*.5f,y,s));
@@ -209,7 +222,7 @@ class TestScreen:GameScreen {
   badges.Clear();ribbons.Clear();infusions.Clear();
   leaves.Clear();
   wizards.Clear();beams.Clear();
-  labels.Clear();pages.Clear();counters.Clear();rules.Clear();pictures.Clear();cardTitles.Clear();scrolls.Clear();engravings.Clear();
+  labels.Clear();pages.Clear();counters.Clear();pageRules.Clear();pictures.Clear();cardTitles.Clear();scrolls.Clear();engravings.Clear();
   Frame(x,y,clock+=elapsed);
   if(rivalBook)throw new Exception("Rival tome rendering leaked beyond the frame");
  }
@@ -323,14 +336,13 @@ class TestScreen:GameScreen {
  void CheckField(){
   Press(-1,-1);
   if(counters.Count!=0)throw new Exception("Deck counter shown without tapping");
-  if(pages.Count!=4)throw new Exception("Expected four opening hand pages");
+  if(pages.Count!=4||pageRules.Count!=4)throw new Exception("Expected four printed opening hand pages");
   var sorted=pages.OrderBy(p=>p.x).ToArray();
   for(int i=0;i<pages.Count;i++){
    if(i>0&&sorted[i].x>=sorted[i-1].x+sorted[i-1].w)throw new Exception("Expected overlapping hand");
-   // Associate each line with the page being drawn, not its overlapping neighbour.
-   var lines=rules.Where(t=>t.page==i).ToList();
-   if(lines.Count!=3||lines.Any(l=>string.IsNullOrWhiteSpace(l.text))||
-      lines.Select(l=>l.y).Distinct().Count()!=3)throw new Exception("Expected three visible lines of spell rules");
+   // The normalized line centres must remain below the title and above the torn edge.
+   if(RuleStart<.68f||RuleStep*pages[i].h<9||RuleStart+2*RuleStep>.91f)
+    throw new Exception("Insufficient room for three lines of rules in the opening hand");
   }
   foreach(var t in labels){
    bool inTomeRow=(t.y>=33&&t.y<91)||(t.y>=490&&t.y<575);
@@ -545,18 +557,15 @@ class TestScreen:GameScreen {
      (lib.cards[19],3),(reversed,5),(new Card("Blue green","hex",2,4,0,"",1,2),6),(triple,7)}){
    if(card.BookmarkMask!=mask)throw new Exception("Wrong bookmark mask for "+card.name);
    void VerifyFace(){
-    var page=pages.Single();
     var ribbon=ribbons.Single();
     if(ribbon.mask!=mask||ribbon.colour!=card.FirstColour)
      throw new Exception("Hover or selection changed the printed bookmarks on "+card.name);
-    var colours=badges.Where(b=>b.x>=page.x&&b.x<page.x+page.w&&b.y>=page.y&&b.y<page.y+page.h)
-                      .OrderBy(b=>b.y).ThenBy(b=>b.x).Select(b=>b.tone);
+    var ordered=badges.OrderBy(b=>b.y).ThenBy(b=>b.x);
+    var colours=ordered.Select(b=>b.tone);
     var expected=mask==0?new[]{"535966"}:tones.Where((_,i)=>(mask&(1<<i))!=0).ToArray();
     if(!colours.SequenceEqual(expected))throw new Exception($"Expected fixed RGB badges for mask {mask}, got {string.Join(",",colours)}");
-    var numbers=labels.Where(t=>t.cx>=page.x&&t.cx<page.x+page.w&&t.y>=page.y&&t.y<page.y+page.h*.5f)
-                      .OrderBy(t=>t.y).ThenBy(t=>t.cx).Select(t=>t.text);
-    var values=expected.Select(t=>card.Value(mask==0?0:Array.IndexOf(tones,t)).ToString("+0;-0;+0"));
-    if(!numbers.SequenceEqual(values))throw new Exception("Wrong potency for "+card.name);
+    var values=expected.Select(t=>card.Value(mask==0?0:Array.IndexOf(tones,t)));
+    if(!ordered.Select(b=>b.value).SequenceEqual(values))throw new Exception("Wrong potency for "+card.name);
    }
    DealOne(card);
    Point(-1,-1,.3f);VerifyFace();
@@ -777,15 +786,14 @@ class TestScreen:GameScreen {
   void VerifyBolt(bool blue){
    int index=ribbons.FindIndex(r=>r.art==bolt.art);
    if(index<0||ribbons[index].mask!=5)throw new Exception("Frostfire lost a bookmark");
-   var face=pages[index];
-   foreach(var (tone,value) in new[]{("823E40","+3"),("274E78","+4")}){
-    var badge=badges.Single(b=>b.tone==tone&&b.x>=face.x&&b.x<face.x+face.w&&
-                         b.y>=face.y&&b.y<face.y+face.h*.35f);
-    if(!labels.Any(t=>t.text==value&&t.cx>badge.x&&t.cx<badge.x+face.w*.22f&&Math.Abs(t.y-badge.y)<1))
+   foreach(var (tone,value) in new[]{("823E40",3),("274E78",4)}){
+    var badge=badges.Single(b=>b.page==index&&b.tone==tone);
+    if(badge.value!=value)
      throw new Exception("Frostfire potency missing from its own colour badge: "+value);
    }
-   var lines=rules.Where(line=>line.page==index).Select(line=>line.text);
-   if(!lines.SequenceEqual(TestRuleLines(blue?0:5)))throw new Exception("Frostfire displayed the wrong rule");
+   var printed=pageRules[index];
+   if(printed.effect!=(blue?0:5)||!printed.lines.SequenceEqual(TestRuleLines(blue?0:5)))
+    throw new Exception("Frostfire displayed the wrong rule");
   }
   SetUpCastChoice();
   Point(164,710,.35f);

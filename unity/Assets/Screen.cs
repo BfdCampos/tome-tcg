@@ -135,37 +135,23 @@ public abstract partial class GameScreen {
   int c=variant<0?d.FirstColour:variant;
   Picture("shadow",x-w*.14f,y+h*.6f,w*1.38f,h*.56f);
   if(selected)Picture("glow",x-w*.45f,y-h*.34f,w*1.9f,h*1.8f);
-  int mask=d.BookmarkMask;
-  SpellPage(d.art,d.FirstColour,mask,x,y,w,h);
-  var rules=faceRules[d.Skill(c)];
-  // In the fan the next leaf covers 26px plus a little more near the foot.
-  // Keep the rules inside the revealed strip and move both values above it.
-  bool fanned=w<=102;
-  float left=x+w*.077f;
-  float width=w*(fanned?.60f:.838f);
-  int size=(int)Math.Round(w*(fanned?.082f:.09f));
-  int titleSize=(int)Math.Round(w*(fanned?.107f:.119f));
-  PageLine(left,y+h*.555f,width,h*.103f,d.name,titleSize,"422116",true);
-  Box(left,y+h*.658f,width,.7f,"7B845528",0);
-  PageLine(left,y+h*.667f,width,h*.092f,rules[0],size,"39221A");
-  PageLine(left,y+h*.759f,width,h*.092f,rules[1],size,"39221A");
-  PageLine(left,y+h*.851f,fanned?width:w*.565f,h*.092f,rules[2],size,"39221A");
-  // Potency follows the same colour order as the fabric tabs, even while
-  // learning an alternate profile. Stack three badges clear of the ribbons.
-  float badgeW=w*.215f,badgeH=h*.121f;
-  int badge=0;
+  int effect=d.Skill(c);
+  PrintedPage(d,effect,faceRules[effect],x,y,w,h);
+ }
+
+ // All face details live in the same coordinate system, independent of fan,
+ // inspection and drag scale. The final texture is what receives the effects.
+ public const float RuleStart=.706f,RuleStep=.081f;
+ protected abstract void PrintedPage(Card card,int effect,string[] rules,float x,float y,float w,float h);
+ protected static void ForBadges(Card card,Action<float,float,float,float,string,int> draw){
+  int mask=card.BookmarkMask, badge=0;
   for(int i=0;i<3;i++){
    if(mask==0?i!=0:(mask&(1<<i))==0)continue;
-   float bx=left+(mask==7?0:badge*(badgeW+3));
-   float by=y+h*.05f+(mask==7?badge*(badgeH+2):0);
-   Box(bx-1,by-1,badgeW+2,badgeH+2,"FFDA89",badgeH*.29f);
-   Box(bx,by,badgeW,badgeH,mask==0?NeutralTone:tone[i],badgeH*.25f);
-   T(bx,by,badgeW,badgeH,Plus(d.Value(i)),(int)Math.Round(w*.112f),Paper,true);
+   float x=.077f+(mask==7?0:badge*.239f);
+   float y=.05f+(mask==7?badge*.138f:0);
+   draw(x,y,.215f,.121f,mask==0?NeutralTone:tone[i],card.Value(i));
    badge++;
   }
- }
- protected virtual void PageLine(float x,float y,float w,float h,string text,int size,string colour,bool title=false){
-  Text(x,y,w,h,text,size,colour,title);
  }
 }
 }

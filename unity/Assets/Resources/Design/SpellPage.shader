@@ -16,6 +16,7 @@ Shader "Tome/SpellPage" {
    sampler2D _MainTex, _Pages;
    float4 _Region,_Slots;
    float _PaperOnly;
+   float4 _Stamps[3],_Dyes[3];
    // Sample the original stitched artwork. Each tab keeps its own end shape.
    fixed4 ribbon(fixed4 page,float2 p,float centre,float source,float element){
     float delta=(p.x-centre)/.062;
@@ -49,7 +50,27 @@ Shader "Tome/SpellPage" {
     fixed4 page=fixed4(lerp(paper.rgb,art,lower*edge*(1-fold)),paper.a);
     page=ribbon(page,p,_Slots.x,413,0);
     page=ribbon(page,p,_Slots.y,901,1);
-    return ribbon(page,p,_Slots.z,1421,2);
+    page=ribbon(page,p,_Slots.z,1421,2);
+    if(_Stamps[0].z>0){
+     // A fine tapered rule ends in a lozenge, printed into the fibres.
+     float2 offset=(p-float2(.414,.657))*float2(288,416);
+     float strokeInk=(1-smoothstep(.35,1.7,abs(offset.y)))*(1-smoothstep(50,98,abs(offset.x)));
+     float diamond=1-smoothstep(2.4,4,abs(offset.x)+abs(offset.y));
+     page.rgb=lerp(page.rgb,page.rgb*float3(.47,.24,.11),max(strokeInk,diamond)*.8);
+     [unroll] for(int j=0;j<3;j++){
+      float4 box=_Stamps[j];
+      if(box.z<=0)continue;
+      float2 q=(abs(p-box.xy-box.zw*.5)-box.zw*.5)*float2(288,416)+12;
+      float edgeDistance=length(max(q,0))+min(max(q.x,q.y),0)-12;
+      float3 brass=float3(1,.855,.537);
+      #ifndef UNITY_COLORSPACE_GAMMA
+       brass=GammaToLinearSpace(brass);
+      #endif
+      float3 badge=lerp(_Dyes[j].rgb,brass,smoothstep(-.65,.65,edgeDistance));
+      page.rgb=lerp(badge,page.rgb,smoothstep(1.8,3.1,edgeDistance));
+     }
+    }
+    return page;
    }
    ENDCG
   }

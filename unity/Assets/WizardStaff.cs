@@ -245,9 +245,10 @@ public sealed class WizardStaff {
         Palette(0,"BD183B","FF5437","FFBD7C");
         Palette(1,"048467","2BE990","CBFF94");
         Palette(2,"1158DE","29BFFF","BAF8FF");
-        Palette(3,"EF7211","FFBF17","FFF694");
+        if(hero)Palette(3,"EF7211","FFBF17","FFF694");
+        else Palette(3,"6314A6","BA50FC","F5C4FF");
         Palette(Pearl,"A097C5","E3DCFF","FFF9E9");
-        idle=hero?3:2;
+        idle=3;
         tip=Node(staff,"Focus");
         tip.localPosition=Vector3.up*1.085f;
         crystal=Node(tip,"Gem");

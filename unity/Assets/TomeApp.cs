@@ -223,17 +223,30 @@ public sealed class TomeApp : MonoBehaviour {
    float sh=sheet=="open"?1536:sheet=="wizards"?887:1024;
    atlas[name]=(t,new Rect(x/sw,1-(y+h)/sh,w/sw,h/sh));
   }
-  // Cache a page only when it is shown. The text stays live when editing or switching colours.
+  // Include every printed detail in the key. A changed card invalidates its own
+  // face without reprinting the whole deck or allocating during a hover.
   readonly Material pageMaterial=new Material(Resources.Load<Shader>("Design/SpellPage"));
-  readonly Dictionary<(string,int,int),RenderTexture> pages=new Dictionary<(string,int,int),RenderTexture>();
+  readonly Dictionary<(string,int,int,string,int,int,int,int),RenderTexture> pages=new();
   readonly Material infusionMaterial=new Material(Resources.Load<Shader>("Design/PageInfusion"));
   RenderTexture infusedPage;
   protected override void SpellPage(string art,int colour,int mask,float x,float y,float w,float h){
+   DrawPage(art,colour,mask,null,-1,null,x,y,w,h);
+  }
+  protected override void PrintedPage(Card card,int effect,string[] rules,float x,float y,float w,float h){
+   DrawPage(card.art,card.FirstColour,card.BookmarkMask,card,effect,rules,x,y,w,h);
+  }
+  void DrawPage(string art,int colour,int mask,Card card,int effect,string[] rules,float x,float y,float w,float h){
    if(Event.current.type!=EventType.Repaint)return;
-   var key=(art,colour,mask);
+   var key=(art,colour,mask,card?.name,effect,card?.Value(0)??0,card?.Value(1)??0,card?.Value(2)??0);
    if(!pages.TryGetValue(key,out var page)){
+    if(pages.Count>=48){
+     var oldest=pages.First();
+     pages.Remove(oldest.Key);
+     UnityEngine.Object.Destroy(oldest.Value);
+    }
     page=new RenderTexture(288,416,0,RenderTextureFormat.ARGB32){
-     useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear
+     useMipMap=true,autoGenerateMips=false,filterMode=FilterMode.Trilinear,mipMapBias=-.45f,
+     wrapMode=TextureWrapMode.Clamp
     };
     pages.Add(key,page);
    }
@@ -248,13 +261,41 @@ public sealed class TomeApp : MonoBehaviour {
     for(int c=2;c>=0;c--)if((mask&(1<<c))!=0){slots[c]=right;right-=.143f;}
     pageMaterial.SetVector("_Slots",slots);
     pageMaterial.SetFloat("_PaperOnly",art==null?1:0);
+    var stamps=new Vector4[3];
+    var dyes=new Vector4[3];
+    int count=0;
+    if(card!=null)ForBadges(card,(u,v,width,height,tone,value)=>{
+     stamps[count]=new Vector4(u,v,width,height);
+     Color dye=Paint(tone);
+     dyes[count++]=QualitySettings.activeColorSpace==ColorSpace.Linear?dye.linear:dye;
+    });
+    pageMaterial.SetVectorArray("_Stamps",stamps);
+    pageMaterial.SetVectorArray("_Dyes",dyes);
     var previous=RenderTexture.active;
-    Graphics.Blit(art==null?Texture2D.whiteTexture:images[art],page,pageMaterial);
-    RenderTexture.active=previous;
+    GL.PushMatrix();
+    try{
+     Graphics.Blit(art==null?Texture2D.whiteTexture:images[art],page,pageMaterial);
+     if(card!=null){
+      RenderTexture.active=page;
+      GL.LoadPixelMatrix(0,288,0,416);
+      ParchmentInk.Print(headings,card.name,24,162,207,27,new Color32(85,30,13,255),true);
+      ParchmentInk.PrintLines(body,rules,24,416*(1-RuleStart),201,27,416*RuleStep,
+                               new Color32(39,19,12,255),true);
+      ForBadges(card,(u,v,width,height,tone,value)=>{
+       string label=value<0?value.ToString():"+"+value;
+       ParchmentInk.Print(serif,label,(u+width*.5f)*288,(1-v-height*.5f)*416,
+                          width*228,height*228,new Color32(255,248,224,255));
+      });
+     }
+    }finally{
+     GL.PopMatrix();
+     RenderTexture.active=previous;
+    }
+    page.GenerateMips();
    }
    if((infusion==0||infusion==2)&&infusionStrength>0){
     if(!infusedPage)infusedPage=new RenderTexture(288,520,0,RenderTextureFormat.ARGB32){
-     filterMode=FilterMode.Trilinear,useMipMap=true,autoGenerateMips=true
+     filterMode=FilterMode.Trilinear,useMipMap=true,autoGenerateMips=true,mipMapBias=-.45f
     };
     infusionMaterial.SetFloat("_Element",infusion);
     infusionMaterial.SetFloat("_Strength",infusionStrength);
@@ -410,11 +451,6 @@ public sealed class TomeApp : MonoBehaviour {
    if(count==0)Box(x+7,y+14,32,36,Paper,8);
    base.PileNumber(x,y,count,alpha);
    GUI.color=old;
-  }
-  protected override void PageLine(float x,float y,float w,float h,string text,int size,string colour,bool title=false){
-   style.alignment=TextAnchor.MiddleLeft;
-   Text(x,y,w,h,text,size,colour,title);
-   style.alignment=TextAnchor.MiddleCenter;
   }
   protected override void Text(float x,float y,float w,float h,string text,int size,string colour,bool title=false){
    // Rasterize the font in physical pixels, independent of the logical board size.

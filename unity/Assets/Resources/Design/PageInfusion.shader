@@ -52,8 +52,8 @@ Shader "Tome/PageInfusion" {
     float eddy=field(current);
     float grain=field(current*2.35+float2(7,t));
     float heat=.72*eddy+.28*grain;
-    float crest=(6+44*heat*heat)*reach;
-    float d=h-crest;
+    float crest=.82*(6+44*heat*heat)*reach;
+    float d=(h-crest)/.82;
     float burn=1-smoothstep(0,10,d);
     float coal=1-smoothstep(1,8,d+4*grain);
     page.rgb=lerp(page.rgb,float3(.69,.24,.08),burn*strength*.85);
