@@ -46,6 +46,7 @@ public abstract partial class GameScreen {
   T(25,20-7*bounce,350,64,title,37+(int)(5*bounce),RecapInk,true);
   RecapSpells();
   CombatChanges(Math.Max(.61f,time-impactTime));
+  PageReturn(game.history[game.history.Count-1],over?664:613,time-started);
   if(!over&&time-started>=.3f)Tap(0,-Inset,400,CanvasHeight,Next);
   Button(146,688,108,44,"Log",OpenJournal);
   if(over){
@@ -59,6 +60,22 @@ public abstract partial class GameScreen {
   }
  }
 
+ void PageReturn(ClashRecord turn,float y,float age){
+  var source=turn.player.returnedPage!=null?turn.player:turn.bot;
+  if(source.returnedPage==null)return;
+  // Explain a return only when it happened, on the same turn as the hit.
+  var destination=source==turn.bot?"your hand":"Pip’s hand";
+  float reveal=RollEase(age/.22f);
+  y+=8*(1-reveal);
+  AwardOpacity(reveal);
+  if(y<660){
+   Picture("journal",47,y-42,306,84);
+   Picture(source.cast.art,77,y-18,36,36);
+   T(120,y-21,197,22,source.cast.name,17,GuideInk,true);
+   T(120,y,197,22,source.returnedPage.name+" to "+destination,15,GuideInk);
+  }else T(22,y-12,356,24,source.cast.name+" returned "+source.returnedPage.name+" to "+destination,14,RecapInk);
+  AwardOpacity(1);
+ }
  static readonly string[] ribbons={"C83057","078FA4","F99A10","8649C6","368652","F16B32"};
  void Fireworks(float age){
   if(age>=4.5f)return;

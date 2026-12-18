@@ -10,6 +10,7 @@ public abstract partial class GameScreen {
  static float Unit(float t)=>Math.Max(0,Math.Min(1,t));
  void Prepare(Spell s,int c){
   // Learning never chooses an attack, even if the player previously chose a tome.
+  if(play.prepare!=null&&play.prepare!=s)FlyToHand(play.prepare,play.into);
   play=new Move{prepare=s,into=c};
  }
 
@@ -237,6 +238,7 @@ public abstract partial class GameScreen {
  void Arena(bool clash){
   BattleScene(clash);
   if(clash){
+   BindPage(time-started);
    if(time-started>=StrikeAt){
     string turnLabel=game.result==0?"Tie":game.result>0?"Clash won":"Clash lost";
     T(25,20,350,64,turnLabel,37,RecapInk,true);
@@ -298,8 +300,7 @@ public abstract partial class GameScreen {
   }
   if(!me.Legal(play,game.turn))castSchool=-1;
   else{
-   bool switchable=play.prepare!=null&&play.prepare.card.NextColour(play.into)!=play.into;
-   int left=switchable?19:56,width=switchable?256:288;
+   CastBounds(out int left,out int width);
    int total=game.PreviewAttack(me,play.cast,play.colour,play);
    CastButton(left,width,total);
    if(dragged==null){
@@ -309,6 +310,16 @@ public abstract partial class GameScreen {
    }
   }
   FloatingPage();
+ }
+ void CastBounds(out int left,out int width){
+  bool switchable=play.prepare!=null&&play.prepare.card.NextColour(play.into)!=play.into;
+  left=switchable?19:56;
+  width=switchable?256:288;
+ }
+ protected bool OnCast(float x,float y){
+  if(page!="field"||!me.Legal(play,game.turn))return false;
+  CastBounds(out int left,out int width);
+  return x>=left&&x<left+width&&y>=762+PlayerDrop&&y<815+PlayerDrop;
  }
  int castSchool=-1;
  float castBegan,castLast,castOver,castPress;
@@ -348,6 +359,7 @@ public abstract partial class GameScreen {
  }
  protected virtual void PlayClash(int outcome,int colour,bool blocked){}
  void Clash(){
+  if(play.prepare!=null)beforeBinding=BoundCount(play.into);
   mineBefore=new BeforeClash(me);pipBefore=new BeforeClash(pip);
   delta=me.hp;botDelta=pip.hp;
   game.BeginClash(play,enemy);delta=me.hp-delta;botDelta=pip.hp-botDelta;

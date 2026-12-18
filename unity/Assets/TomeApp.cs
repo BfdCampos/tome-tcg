@@ -4,12 +4,13 @@ using System.Linq;
 using UnityEngine;
 using Tome;
 
-public sealed class TomeApp : MonoBehaviour {
+public sealed partial class TomeApp : MonoBehaviour {
  [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
  static void Boot(){
   new GameObject("Tome",typeof(TomeApp));
  }
  Board ui;
+ void OnDestroy()=>ui?.DisposeMenu();
  void Start(){
   Application.targetFrameRate=60;
   if(Camera.main==null&&Camera.allCamerasCount==0)new GameObject("Main Camera",typeof(Camera));
@@ -139,6 +140,21 @@ public sealed class TomeApp : MonoBehaviour {
   ui.testTap=new Vector2(200,752);
   yield return new WaitForSeconds(.6f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../board.png");
+  if(Environment.GetCommandLineArgs().Contains("-galeCheck")){
+   yield return new WaitForSeconds(.2f);
+   ui.GaleSample();
+   try{
+    yield return new WaitForSeconds(2.78f);
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../gale.png");
+    yield return new WaitForSeconds(.3f);
+    ui.testTap=new Vector2(200,818);
+    yield return new WaitForSeconds(.24f);
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../gale-return.png");
+    yield return new WaitForSeconds(.36f);
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../returned.png");
+    yield return new WaitForSeconds(.25f);
+   }finally{ui.EndAwardSample();}
+  }
   if(Environment.GetCommandLineArgs().Contains("-finaleCheck")){
    yield return new WaitForSeconds(.23f);
    foreach(int outcome in new[]{1,0,-1}){
@@ -206,9 +222,9 @@ public sealed class TomeApp : MonoBehaviour {
    ui.ChoiceSample();
    try{
     foreach(var p in new (int x,int y,string file,float wait)[]{
-     (65,728,null,.25f),(80,560,"options",.55f),(-1,0,"hover",.26f),
+     (65,728,"prepared",.32f),(80,560,"options",.55f),(-1,0,"hover",.26f),
      (110,394,"selected",.53f),(80,560,null,.52f),
-     (200,610,"basic",.53f),(200,818,"unarmed",2.38f)
+     (200,610,"basic",.53f),(200,818,"binding",.28f),(-2,0,"unarmed",2.10f)
     }){
      ui.checkPointer=p.x<0?new Vector2(110,394):new Vector2(-1,-1);
      ui.testTap=new Vector2(p.x,p.y);
@@ -228,7 +244,9 @@ public sealed class TomeApp : MonoBehaviour {
    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../queued.png");
    yield return new WaitForSeconds(.3f);
    ui.testTap=new Vector2(x,582+GameScreen.PlayerDrop);
-   yield return new WaitForSeconds(.4f);
+   yield return new WaitForSeconds(.16f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../returning.png");
+   yield return new WaitForSeconds(.32f);
    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../restored.png");
   }
   if(Environment.GetCommandLineArgs().Contains("-awardCheck")){
@@ -358,7 +376,7 @@ public sealed class TomeApp : MonoBehaviour {
    ui.Draw(e.type==EventType.MouseUp&&e.button==0?pointer:new Vector2(-1,-1),pointer);
   }finally{GUI.matrix=original;}
  }
- class Board:GameScreen {
+ partial class Board:GameScreen {
   public bool checkBookmarks;
   public Vector2? checkPointer;
   public Vector2 testTap=new Vector2(-1,-1);
@@ -837,6 +855,39 @@ public sealed class TomeApp : MonoBehaviour {
    GUI.DrawTexture(new Rect(0,-Inset,400,CanvasHeight),soft);
    GUI.color=old;
   }
+  PressedLettering lettering;
+  public void DisposeMenu(){
+   lettering?.Dispose();
+   if(libraryPaper)UnityEngine.Object.Destroy(libraryPaper);
+   if(menuSky)UnityEngine.Object.Destroy(menuSky);
+   if(frontispiece)UnityEngine.Object.Destroy(frontispiece);
+  }
+  protected override bool PrintedControl(float x,float y,float w,float h,string label,bool gold,int size){
+   if(Event.current.type==EventType.Repaint){
+    if(lettering==null)lettering=new PressedLettering(headings,body);
+    var part=atlas[gold?"gold":"dark"];
+    lettering.Draw(part.texture,part.rect,new Rect(x,y,w,h),label,gold,size);
+   }
+   return true;
+  }
+  readonly Material frontispiece=new Material(Resources.Load<Shader>("Design/Frontispiece"));
+  RenderTexture menuSky;
+  float menuFrame=-1;
+  bool lastDeal;
+  void DrawFront(bool deal){
+   if(Event.current.type!=EventType.Repaint)return;
+   if(!menuSky)menuSky=new RenderTexture(768,1665,0,RenderTextureFormat.ARGB32);
+   if(!menuSky.IsCreated()||deal!=lastDeal||Time.unscaledTime-menuFrame>=1/30f){
+    menuFrame=Time.unscaledTime;
+    lastDeal=deal;
+    frontispiece.SetFloat("_Moment",menuFrame);
+    frontispiece.SetFloat("_Deal",deal?1:0);
+    var previous=RenderTexture.active;
+    Graphics.Blit(images["playmat"],menuSky,frontispiece);
+    RenderTexture.active=previous;
+   }
+   GUI.DrawTexture(new Rect(0,0,400,CanvasHeight),menuSky);
+  }
   readonly Material skyMaterial=new Material(Resources.Load<Shader>("Design/Sky"));
   RenderTexture sky;
   float skyFrame=-1;
@@ -894,6 +945,8 @@ public sealed class TomeApp : MonoBehaviour {
    if(active)GUI.BeginClip(new Rect(0,y,400,height),new Vector2(0,-y),Vector2.zero,false);
    else GUI.EndClip();
   }
+  bool castPressed;
+  Vector2 pressOrigin;
   public void Draw(Vector2 tap,Vector2 pointer){
    var e=Event.current;
    float py=pointer.y-Inset;
@@ -904,6 +957,8 @@ public sealed class TomeApp : MonoBehaviour {
    }
    if(e.type==EventType.MouseDown&&e.button==0){
     pointerDown=true;
+    pressOrigin=pointer;
+    castPressed=OnCast(pointer.x,py);
     if(rename==null)Grab(pointer.x,py);
    }
    if(e.type==EventType.MouseDrag&&pointerDown)DragTo(pointer.x,py);
@@ -915,7 +970,8 @@ public sealed class TomeApp : MonoBehaviour {
    if(e.rawType==EventType.MouseUp&&e.button==0){
     bool pressed=pointerDown;
     pointerDown=false;
-    if(!pressed||Drop(pointer.x,py)){e.Use();return;}
+    bool menuDrag=(Background=="title"||Background=="deal")&&(pointer-pressOrigin).sqrMagnitude>144;
+    if(!pressed||Drop(pointer.x,py)||menuDrag||castPressed!=OnCast(pointer.x,py)){e.Use();return;}
    }
    if(style==null)style=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,padding=new RectOffset(),richText=false,wordWrap=false,clipping=TextClipping.Overflow};
    if(Event.current.type!=EventType.Repaint&&Event.current.type!=EventType.MouseUp&&rename==null)return;
@@ -924,7 +980,8 @@ public sealed class TomeApp : MonoBehaviour {
    tap.y-=Inset;
    if(testTap.x>=0){tap=testTap;testTap=new Vector2(-1,-1);}
    mouseX=checkPointer?.x??pointer.x;mouseY=checkPointer?.y??(pointer.y-Inset);
-   if(Background=="sky")DrawSky();else Picture(Background,0,0,400,CanvasHeight);
+   if(Background=="title"||Background=="deal")DrawFront(Background=="deal");
+   else if(Background=="sky")DrawSky();else Picture(Background,0,0,400,CanvasHeight);
    // A logical GUI group would clip physical-pixel text on larger windows.
    GUI.matrix*=Matrix4x4.Translate(Vector3.up*Inset);
    if(checkBookmarks)BookmarkStudy();else Frame(tap.x,tap.y,Time.unscaledTime);

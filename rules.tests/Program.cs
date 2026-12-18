@@ -582,9 +582,18 @@ class TestScreen:GameScreen {
   if(rivalBacks!=RivalHandCount||pages.Any(p=>p.y<500))
    throw new Exception("Opponent hand count or hidden faces incorrect");
   var expected=ExpectedFan();
-  var visible=cardTitles.Zip(pages).OrderBy(p=>p.Second.x).ToArray();
-  if(visible.Length!=expected.Length||pages.Count!=expected.Length)
-   throw new Exception($"Visible hand has {pages.Count} pages, expected {expected.Length}");
+  var printed=cardTitles.Zip(pages).ToArray();
+  var loose=printed.Where(p=>p.Second.w==48&&p.Second.h==64).ToArray();
+  if(loose.Length!=(TestMove.prepare==null?0:1))
+   throw new Exception("Expected exactly one loose sheet per pending page");
+  if(loose.Length==1){
+   var (title,sheet)=loose[0];
+   if(title!=TestMove.prepare.card.name||sheet.x+sheet.w/2!=80+120*TestMove.into+35||sheet.y+sheet.h/2!=TomeY-9)
+    throw new Exception("Wrong loose page or placement on the pending tome");
+  }
+  var visible=printed.Where(p=>p.Second.w!=48||p.Second.h!=64).OrderBy(p=>p.Second.x).ToArray();
+  if(visible.Length!=expected.Length||pages.Count!=printed.Length||cardTitles.Count!=printed.Length)
+   throw new Exception($"Visible hand has {visible.Length} pages, expected {expected.Length}");
   float step=Math.Min(90,288f/Math.Max(1,expected.Length-1));
   for(int i=0;i<expected.Length;i++){
    var (name,face)=visible[i];
@@ -592,9 +601,24 @@ class TestScreen:GameScreen {
     throw new Exception($"Expected {expected[i]} in reflowed slot {i}, got {name} at {face.x+face.w/2}");
   }
  }
+ void CheckReturning(Spell spell,float elapsed){
+  Point(-1,-1,elapsed);
+  var printed=cardTitles.Zip(pages).ToArray();
+  var moving=printed.Where(p=>p.Second.w>48&&p.Second.w<98).ToArray();
+  // A draw may supply an identical card after Gale. Count all copies,
+  // including the moving sheet, and require just one to be in flight.
+  if(moving.Length!=1||moving[0].First!=spell.card.name||printed.Length!=TestMatch.player.hand.Count||
+     printed.Count(p=>p.First==spell.card.name)!=TestMatch.player.hand.Count(s=>s.card.name==spell.card.name))
+   throw new Exception($"Expected one returning {spell.card.name} with no duplicate at its destination");
+  var sheet=moving[0].Second;
+  if(sheet.y+sheet.h/2<=TomeY-9||sheet.y+sheet.h/2>=HandY)
+   throw new Exception("Returning page did not travel between the tome and hand");
+ }
  void CancelLearn(){
+  var spell=TestMove.prepare;
   Press(80+120*TestMove.into,TomeY+52,.05f);
-  Point(-1,-1,.35f);
+  CheckReturning(spell,.16f);
+  Point(-1,-1,.20f);
   if(TestPreparedIndex!=-1||TestScreenName!="field")throw new Exception("Slip tap did not cancel learning");
   CheckFan();
  }
@@ -736,16 +760,15 @@ class TestScreen:GameScreen {
   Point(-1,-1,.45f);
   CheckFan();
   if(engravings.Count!=6)throw new Exception("Expected one engraving on each closed tome");
-  if(pictures.Count(p=>p.asset=="slip")!=engravings.Count(t=>t.count>0))
+  if(pictures.Count(p=>p.asset=="slip")!=engravings.Count(t=>ExpectedSlip(!t.rival,t.c).Length>0))
    throw new Exception("Expected title slips on learned or queued tomes");
   foreach(bool mine in new[]{true,false})for(int c=0;c<3;c++){
    int x=mine?80+120*c:111+89*c,y=mine?TomeY:61;
    var cover=engravings.Single(t=>t.cx==x&&t.cy==y&&t.c==c);
    if(cover.rival==mine)throw new Exception("Resting cover uses wrong side");
    if(cover.w!=(mine?95:56)||cover.h!=(mine?87:50))throw new Exception("Incorrect tome dimensions");
-   int queued=mine&&TestMove.prepare!=null&&TestMove.into==c?1:0;
-   if(cover.count!=Learned(mine,c)+queued||empty&&Learned(mine,c)!=0)
-    throw new Exception($"Incorrect learned plus queued count on {(mine?"player":"Pip")} tome {c}");
+   if(cover.count!=Learned(mine,c)||empty&&Learned(mine,c)!=0)
+    throw new Exception($"Engraving must count only learned spells on {(mine?"player":"Pip")} tome {c}");
    int topY=mine?TomeY+41:85;
    var text=labels.Where(t=>Math.Abs(t.cx-x)<(mine?52:40)&&t.y>=topY&&t.y<(mine?TomeY+64:103))
                   .OrderBy(t=>t.cx).Select(t=>t.text);
@@ -1193,6 +1216,11 @@ class TestScreen:GameScreen {
   }
   Console.WriteLine("Cast hover, fade, hold and release passed for all three schools.");
  }
+ void ThirdPage(){
+  Press(355,255,.45f);
+  Press(-1,-1,.5f);
+  if(TestScreenName!="book"||turns.Count!=0)throw new Exception("Failed to reach the second spread");
+ }
  void CheckDeliberateCast(){
   void CheckPrinted(params string[] expected){
    var spells=cardTitles.Zip(pages).Where(p=>p.Second.y<500).OrderBy(p=>p.Second.x).ToArray();
@@ -1254,12 +1282,14 @@ class TestScreen:GameScreen {
   }
   QueueFirst();
   Open(0);
-  CheckPrinted("Fireball","Spark");
-  foreach(var (left,attack) in new[]{(true,"15"),(false,"12")}){
+  CheckPrinted("Old ember","Spark");
+  foreach(var (left,attack) in new[]{(true,"11"),(false,"12")}){
    var row=labels.Where(l=>(l.cx<200)==left&&Math.Abs(l.y-480)<34).Select(l=>l.text);
    if(!row.Contains("Choose")||!row.Contains(attack))
-    throw new Exception($"Missing Choose and attack total for {(left?"Fireball":"Spark")}: {string.Join(", ",row)}");
+    throw new Exception($"Missing Choose and attack total for {(left?"Old ember":"Spark")}: {string.Join(", ",row)}");
   }
+  ThirdPage();
+  CheckPrinted("Fireball");
   Press(110,340); // Deliberately cast the new page.
   Commit(0,TestHandPage,15);
 
@@ -1267,16 +1297,16 @@ class TestScreen:GameScreen {
   QueueFirst();
   Point(80,TomeY,.02f);
   Point(80,TomeY,.45f);
-  CheckPrinted("Fireball","Spark");
+  CheckPrinted("Old ember","Spark");
   Point(98,473,.06f);
   Point(110,390,.07f);
   if(TestScreenName!="field"||!labels.Any(l=>l.cx<200&&l.text=="Choose"))
-   throw new Exception("Hover preview closed before the pointer reached the queued page");
+   throw new Exception("Hover preview closed before the pointer reached the first page");
   Point(110,390,.15f,true);
   Point(-1,-1,.42f);
-  if(TestScreenName!="field"||TestMove.cast!=TestHandPage||!ReadyToCast||TestTurn!=1)
+  if(TestScreenName!="field"||TestMove.cast!=TestOldestRed||!ReadyToCast||TestTurn!=1)
    throw new Exception("Choosing a page from hover should queue the attack without committing it");
-  CheckCastSummary(TestHandPage,15);
+  CheckCastSummary(TestOldestRed,11);
 
   QueueFirst();
   Open(0);
@@ -1299,23 +1329,50 @@ class TestScreen:GameScreen {
    Press(-1,-1,swipe?.05f:.19f);
    var flip=turns.Single();
    if(flip.direction!=(forward?1:-1)||flip.progress<=0||flip.progress>=1||
-      flip.front!=(forward?"Spark":"Old ember")||flip.back!=(forward?"Old ember":"Spark"))
+      flip.front!=(forward?"Spark":"Fireball")||flip.back!=(forward?"Fireball":"Spark"))
     throw new Exception("Incorrect front or back during a tome turn");
    Press(-1,-1,.38f);
    if(TestScreenName!="book"||turns.Count!=0)throw new Exception("Turning a page dismissed the tome");
    RequireNoAttack();
-   CheckPrinted(forward?new[]{"Old ember"}:new[]{"Fireball","Spark"});
+   CheckPrinted(forward?new[]{"Fireball"}:new[]{"Old ember","Spark"});
   }
   CheckFlip(true,false);
   Press(355,255);
   Press(-1,-1,.55f);
-  CheckPrinted("Old ember"); // No forward wrap on the final, unpaired page.
+  CheckPrinted("Fireball"); // No forward wrap on the final, unpaired page.
   CheckFlip(false,false);
   CheckFlip(true,true);
   CheckFlip(false,true);
-  CheckFlip(true,false);
+  var oldest=TestOldestRed;
+  var ordered=TestMatch.player.books[0].Append(TestHandPage).ToArray();
   Press(110,340);
-  Commit(0,TestOldestRed,11);
+  Commit(0,oldest,11);
+  Press(200,CastY,.15f);
+  Point(-1,-1,.5f);
+  if(TestRedTop!=oldest||!TestMatch.player.books[0].SequenceEqual(ordered))
+   throw new Exception("Recasting the oldest spell must activate it without reordering pages");
+  CheckEngravings();
+  Press(80,TomeY);
+  Press(-1,-1,.45f);
+  CheckPrinted("Old ember","Spark");
+  ThirdPage();
+  CheckPrinted("Fireball");
+  Press(200,100);
+  Point(-1,-1,.5f);
+  Point(80,TomeY,.05f);
+  Point(80,TomeY,.5f);
+  CheckPrinted("Old ember","Spark");
+
+  // The rival's pages use the same oldest-first order and cannot select an attack.
+  SetUpCastChoice();
+  foreach(var s in ordered)TestMatch.bot.books[0].Add(new Spell{card=s.card,colour=0});
+  Point(-1,-1,.5f);
+  Press(111,61);
+  Press(-1,-1,.5f);
+  CheckPrinted("Old ember","Spark");
+  ThirdPage();
+  CheckPrinted("Fireball");
+  if(ReadyToCast||labels.Any(l=>l.text=="Choose"))throw new Exception("Rival pages offered an attack");
 
   QueueFirst();
   Open(2);
@@ -1356,7 +1413,7 @@ class TestScreen:GameScreen {
   foreach(bool power in new[]{false,true}){
    QueueFirst();
    Open(power?2:0);
-   if(power)Press(200,610);else Press(110,340);
+   if(power)Press(200,610);else {ThirdPage();Press(110,340);}
    if(!ReadyToCast)throw new Exception("Should be ready before changing the page");
    Press(110,HandY); // Frostfire is now in the first of three slots.
    Press(-1,-1,.3f);
@@ -1368,6 +1425,7 @@ class TestScreen:GameScreen {
   foreach(int choice in new[]{110,285,0}){
    QueueFirst();
    Open(choice==0?2:0);
+   if(choice==110)ThirdPage();
    if(choice==0)Press(200,610);else Press(choice,340);
    var attack=TestMove.cast;
    CancelLearn();
@@ -1385,6 +1443,7 @@ class TestScreen:GameScreen {
    QueueOpponentSpell(opponent);
    Press(75,HandY);
    Press(80,TomeY);
+   ThirdPage();
    Press(110,340,.45f);
    Press(200,CastY);
    float start=clock;
@@ -1397,10 +1456,17 @@ class TestScreen:GameScreen {
         l.text.Contains("/ 80")&&l.text!="80 / 80"))throw new Exception($"Damage leaked at {age}s");
     }
    }
-   foreach(float age in new[]{.01f,.36f,.71f}){
+   foreach(float age in new[]{.01f,.36f,.50f,.71f}){
     At(age);
+    // The player's own learning animation precedes the simultaneous reveal.
+    bool binding=age<.60f,sheet=age<.44f;
+    var covers=pictures.Where(p=>p.asset.StartsWith("tome")).ToArray();
+    if(covers.Length!=(binding?1:0)||covers.Any(p=>p.asset!="tome0")||
+       engravings.Count!=covers.Length||engravings.Any(t=>t.count!=(age<.40f?2:3))||
+       pages.Count!=(sheet?1:0)||pages.Any(p=>p.w!=48||p.h!=64)||
+       !cardTitles.SequenceEqual(sheet?new[]{"Fireball"}:Array.Empty<string>()))
+     throw new Exception($"Expected only the player's binding animation at {age}s");
     if(beams.Count!=0||wizards.Count!=2||wizards.Any(w=>w.colour!=-1)||
-       pages.Count>0||pictures.Any(p=>p.asset.StartsWith("tome"))||
        labels.Any(l=>l.text.Contains("Fireball")||l.text.Contains("Hidden rival")||
          Card.Colours.Any(c=>l.text.Contains(c,StringComparison.OrdinalIgnoreCase))||
          new[]{"Tie","Win","Won","Lost","Victory","Defeat","Draw"}.Any(word=>l.text.Contains(word,StringComparison.OrdinalIgnoreCase))))
@@ -1556,12 +1622,72 @@ class TestScreen:GameScreen {
   Point(-1,-1,.3f);
   Console.WriteLine("Earth drag leaves behind and in front of the page, invalid drop cleanup passed.");
  }
+ void CheckLearnedAfterLoss(){
+  foreach(bool gale in new[]{false,true})
+  foreach(bool cast in new[]{true,false})
+  foreach(bool skip in new[]{true,false}){
+   SetUpCastChoice();
+   if(gale)QueueOpponentSpell(2,Card.Starter().Single(c=>c.name=="Gale"));
+   else SetEnemyPower(2);
+   var hero=TestMatch.player;
+   var original=TestHandPage;
+   // Force a visually identical draw. The new copy must not be mistaken for a returned spell.
+   var copy=new Spell{card=original.card.Copy()};
+   hero.deck.Insert(0,copy);
+   var expectedBook=hero.books[0].ToList();
+   var expectedHand=hero.hand.ToList();
+   expectedHand.RemoveAt(0);
+   if(gale)expectedHand.Add(original);
+   else expectedBook.Add(original);
+   Point(-1,-1,.5f);
+   Grab(75,HandY);
+   DragTo(80,TomeY);
+   Point(80,TomeY,.1f);
+   if(!Drop(80,TomeY)||TestMove.prepare!=original)throw new Exception("Failed to drag Fireball onto red");
+   Point(-1,-1,.45f);
+   Press(80,TomeY);
+   if(cast)ThirdPage();
+   Press(cast?110:200,cast?340:610,.45f);
+   if(!ReadyToCast||TestMove.prepare!=original||TestMove.cast!=(cast?original:null))
+    throw new Exception("Red attack lost the dragged page");
+   Press(200,CastY);
+   void Verify(string screen){
+    var turn=TestHistory.Single();
+    if(TestScreenName!=screen||turn.result!=-1||turn.player.learned?.name!="Fireball"||
+       turn.player.cast?.name!=(cast?"Fireball":null)||turn.bot.cast?.name!=(gale?"Gale":null))
+     throw new Exception("Unexpected attack history during "+screen);
+    if(original.colour!=(gale?-1:0)||!hero.books[0].SequenceEqual(expectedBook)||
+       !hero.hand.SequenceEqual(expectedHand)||hero.All.Concat(hero.hand).Concat(hero.deck).Count(s=>s==original)!=1)
+     throw new Exception($"Wrong spell identity after loss during {screen}, Gale={gale}, cast={cast}");
+    var returns=turn.events.Where(e=>e.Contains("returned")).ToList();
+    if(turn.player.returnedPage!=null||turn.bot.returnedPage?.name!=(gale?"Fireball":null)||
+       returns.Count!=(gale?1:0)||gale&&!returns.Single().Contains("Gale returned Fireball to hand"))
+     throw new Exception("Unexpected return event: "+string.Join(", ",returns));
+   }
+   Verify("clash");
+   if(skip)Press(200,CastY,.15f);
+   else{
+    Press(-1,-1,2.25f);
+    Verify("result");
+    Press(-1,-1,2.5f);
+   }
+   expectedHand.Add(copy);
+   Verify("field");
+   if(gale)CheckReturning(original,.23f);
+   Point(-1,-1,gale?.32f:.55f);
+   CheckFan();
+   Verify("field");
+  }
+  Console.WriteLine("Dragged pages persist through a loss and duplicate draw unless explicitly returned by Gale.");
+ }
  void CheckDrag(){
-  void Drag(float x,float y,float endX,float endY,bool consumed){
+  void Drag(float x,float y,float endX,float endY,bool consumed,Spell returning=null){
    Grab(x,y);
    DragTo(endX,endY);
    if(Drop(endX,endY)!=consumed)throw new Exception($"Drag from {x},{y} to {endX},{endY} consumed incorrectly");
-   Point(-1,-1,.3f);
+   // Let the incoming sheet settle first, while its predecessor flies back.
+   if(returning!=null)CheckReturning(returning,.22f);
+   Point(-1,-1,returning!=null?.15f:.35f);
   }
   void QueueOnly(int slot,int colour){
    CheckEngravings();
@@ -1598,7 +1724,8 @@ class TestScreen:GameScreen {
   if(!Drop(80,TomeY))throw new Exception("Valid red drop was not consumed");
   Point(-1,-1,.09f);
   var snap=pages.Last();
-  if(pages.Count!=4||snap.w>=98||Math.Abs(snap.x+snap.w/2-80)>1||Math.Abs(snap.y+snap.h/2-TomeY)>12)
+  if(pages.Count!=4||snap.w>=98||snap.w<=48||snap.x+snap.w/2 is <=80 or >=115||
+     snap.y+snap.h/2<=TomeY-42||snap.y+snap.h/2>=TomeY-9)
    throw new Exception("Expected one shrinking page settling into the red tome");
   QueueOnly(0,0);
   Grab(110,HandY);
@@ -1621,6 +1748,39 @@ class TestScreen:GameScreen {
    throw new Exception("Invalid drop erased or committed prior attack");
   Drag(75,HandY,80,TomeY,true);
   QueueOnly(0,0);
+  // Change a selected Fireball attack before committing. Frostfire Bolt can
+  // replace it in the same book or in blue, from the reflowed first slot.
+  foreach(int into in new[]{0,2}){
+   SetUpCastChoice();
+   Point(-1,-1,.5f);
+   var hero=TestMatch.player;
+   var hand=hero.hand.ToArray();
+   var books=hero.books.Select(b=>b.ToList()).ToArray();
+   Drag(75,HandY,80,TomeY,true);
+   Press(80,TomeY);
+   ThirdPage();
+   Press(110,340,.45f);
+   Point(-1,-1,.45f);
+   if(TestMove.cast!=hand[0]||!ReadyToCast)throw new Exception("Fireball attack was not selected");
+   int x=80+120*into;
+   Drag(110,HandY,x,TomeY,true,hand[0]);
+   QueueOnly(1,into);
+   bool BooksMatch()=>books.Select((expected,c)=>hero.books[c].SequenceEqual(expected)).All(same=>same);
+   if(!hero.hand.SequenceEqual(hand)||!BooksMatch()||TestHistory.Count!=0)
+    throw new Exception("Replacing a pending page mutated the match before Cast");
+   Press(x,TomeY);
+   if(into==0)ThirdPage();
+   Press(110,340,.45f);
+   if(TestMove.prepare!=hand[1]||TestMove.cast!=hand[1]||TestMove.colour!=into||!ReadyToCast)
+    throw new Exception("Replacement page could not be selected for attack");
+   Press(200,CastY);
+   books[into].Add(hand[1]);
+   var record=TestHistory.Single().player;
+   if(TestScreenName!="clash"||!BooksMatch()||!hero.hand.SequenceEqual(hand.Where(s=>s!=hand[1]))||
+      hand[0].colour!=-1||hand[1].colour!=into||record.into!=into||record.colour!=into||
+      record.learned?.name!=hand[1].card.name||record.cast?.name!=hand[1].card.name)
+    throw new Exception("Cast must learn and attack with only the replacement, returning Fireball to hand");
+  }
   Console.WriteLine("Tap threshold, cancelled and invalid drags, dual-colour drops and attack safety passed.");
  }
  void CheckMenu(){
@@ -1760,7 +1920,7 @@ class TestScreen:GameScreen {
   CheckEngravings();
   Press(75,HandY);
   CheckEngravings();
-  Console.WriteLine("Learned and queued spell counts, signed slips, hidden rival backs, log and rematch passed.");
+  Console.WriteLine("Committed spell counts, signed preview slips, hidden rival backs, log and rematch passed.");
   Console.WriteLine("Create, deck swap, and duel via screen controls passed.");
   CheckDeliberateCast();
   CheckCastPreview();
@@ -1772,6 +1932,7 @@ class TestScreen:GameScreen {
   CheckReveal();
   CheckBeamStrength();
   CheckDrag();
+  CheckLearnedAfterLoss();
   CheckFrostfire();
   CheckEarthDrag();
   CheckMenu();
@@ -1823,8 +1984,8 @@ namespace Tome {
     pip.hp=17; // Seven damage leaves Pip at the Trial by Fire threshold.
    }
   }
-  protected void QueueOpponentSpell(int colour){
-   var spell=new Spell{card=new Card("Hidden rival","hex",colour,5)};
+  protected void QueueOpponentSpell(int colour,Card card=null){
+   var spell=new Spell{card=card??new Card("Hidden rival","hex",colour,5)};
    pip.hand.Add(spell);
    enemy=new Move{prepare=spell,into=colour,cast=spell,colour=colour};
   }

@@ -81,8 +81,10 @@ public abstract partial class GameScreen {
  }
 
  void LibraryHeader(string title,Action leave,int colour){
-  Picture("dark",84,6,236,58);
-  T(103,11,198,47,title,23,Gold,true);
+  if(!PrintedControl(84,6,236,58,title,false,23)){
+   Picture("dark",84,6,236,58);
+   T(103,11,198,47,title,23,Gold,true);
+  }
   Button(5,14,80,44,"Back",leave);
   if(page=="deck"){
    if(pickingSleeve)return;
@@ -135,8 +137,12 @@ public abstract partial class GameScreen {
    if(current)y-=5;
    if(y>=GridTop+GridHeight)break;
    Tile(d,x,y,120,149,current);
-   Picture(!admin&&added?"gold":"dark",x+1,y+145,118,37);
-   T(x+12,y+147,96,31,admin?"Edit":added?"In deck":"+ Add",14,!admin&&added?Sepia:Paper,true);
+   bool gold=!admin&&added;
+   string label=admin?"Edit":added?"In deck":"+ Add";
+   if(!PrintedControl(x+1,y+145,118,37,label,gold,14)){
+    Picture(gold?"gold":"dark",x+1,y+145,118,37);
+    T(x+12,y+147,96,32,label,14,gold?Sepia:Paper,true);
+   }
    if(ty>=GridTop&&ty<GridTop+GridHeight)Tap(x,y,120,182,()=>{
     inspected=id;
     if(admin)BeginEdit(id);
@@ -152,30 +158,40 @@ public abstract partial class GameScreen {
   }
 
   // The last touched page stays legible even after removing it from the deck.
-  Picture("scroll",1,542,398,176);
+  details.Clear();
   int countVariants=BookmarkCount(focus);
   bool triple=countVariants==3;
-  T(48,573,304,29,triple&&!string.IsNullOrEmpty(focus.school)?focus.name+" · "+focus.school:focus.name,21,Sepia,true);
-  if(!triple&&!string.IsNullOrEmpty(focus.school))T(52,601,296,19,focus.school,13,Brown);
-  int line=triple?601:countVariants==2?621:630;
+  bool school=!string.IsNullOrEmpty(focus.school);
+  details.Add((triple&&school?focus.name+" · "+focus.school:focus.name,school||triple?46:56,21,Sepia));
+  if(!triple&&school)details.Add((focus.school,69,13,Brown));
+  int line=triple?70:countVariants==2?(school?90:84):100;
   if(focus.colourless)DescribeVariant(focus,focus.FirstColour,line);
   else for(int c=0;c<3;c++){
    if(!focus.CanLearn(c))continue;
    DescribeVariant(focus,c,line);
    line+=22;
   }
+  LibraryScroll(1,542);
   if(admin)Bottom("Create spell",()=>BeginEdit(-1));
   else if(draft.Count==13)Bottom("Save deck",()=>{lib.deck=draft;lib.finish=draftFinish;Save(lib);Go("home");});
   else {
    int needed=13-draft.Count;
    string message=(needed>0?"Add ":"Remove ")+Math.Abs(needed)+(Math.Abs(needed)==1?" spell":" spells")+" to save";
-   Picture("dark",30,729,340,56);
-   T(50,730,300,50,message,17,Gold,true);
+   if(!PrintedControl(30,729,340,56,message,false,17)){
+    Picture("dark",30,729,340,56);
+    T(50,730,300,50,message,17,Gold,true);
+   }
   }
+ }
+ protected readonly List<(string text,int y,int size,string ink)> details=new(4);
+ protected virtual void LibraryScroll(int x,int y){
+  Picture("scroll",x,y,398,176);
+  foreach(var row in details)
+   T(x+45,y+row.y-14,row.y>104?238:308,28,row.text,row.size,row.ink,row.size==21);
  }
  void DescribeVariant(Card card,int colour,int y){
   string line=(card.colourless?"Any tome":Colours[colour])+" "+Plus(card.Value(colour))+"   ·   "+Effects[card.Skill(colour)];
-  T(46,y,y>640?252:308,22,line,14,card.colourless?NeutralTone:tone[colour]);
+  details.Add((line,y,14,card.colourless?NeutralTone:tone[colour]));
  }
 
  void BeginEdit(int id){

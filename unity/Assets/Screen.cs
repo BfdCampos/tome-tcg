@@ -33,6 +33,7 @@ public abstract partial class GameScreen {
  // Key on the resting slot, never the caption (which can change during a click).
  readonly Dictionary<(string,float,float),(float hover,float press,float last)> buttonMotion=
   new Dictionary<(string,float,float),(float,float,float)>();
+ protected virtual bool PrintedControl(float x,float y,float w,float h,string label,bool gold,int size)=>false;
  void Button(float x,float y,float w,float h,string s,Action f,bool gold=false,int size=15,
              Action<float,float,float> face=null,bool focus=false){
   // Draw the moving surface independently of the fixed touch target.
@@ -60,19 +61,21 @@ public abstract partial class GameScreen {
    float halo=(gilded?1.36f:1)+light*.42f-.36f*press;
    Picture("glow",cx-bw*halo*.5f,cy-bh*halo*.5f,bw*halo,bh*halo);
   }
-  Picture(gilded?"gold":"dark",bx,by,bw,bh);
+  bool printed=face==null&&f!=null&&PrintedControl(bx,by,bw,bh,s,gilded,size);
+  if(!printed)Picture(gilded?"gold":"dark",bx,by,bw,bh);
   // Catch light on the two brass end caps as the face lifts.
   if(light>.02f){
    float r=bh*.35f*light;
    for(int side=-1;side<=1;side+=2)
     Picture("glow",cx+side*bw*.42f-r,cy-r,r*2,r*2);
   }
+  if(printed)return;
   if(face!=null){face(cx,cy+press*1.2f,scale);return;}
   T(bx+bw*.12f,by+press*1.2f,bw*.76f,bh,s,(int)Math.Round(size*scale),
     f==null?Dim:gilded?Ink:Paper,true);
  }
  public const float CanvasHeight=400f*852/393;
- protected string Background=>page=="home"?"arena":page=="journal"||page=="field"||page=="book"||page=="clash"||page=="result"||page=="help"||page=="quests"?"sky":"playmat";
+ protected string Background=>page=="home"?"title":page=="open"?"deal":page=="journal"||page=="field"||page=="book"||page=="clash"||page=="result"||page=="help"||page=="quests"?"sky":"playmat";
  protected float Inset=>page=="journal"||page=="field"||page=="book"||page=="quests"||page=="result"||page=="clash"||(page=="help"&&back=="field")?14:(CanvasHeight-800)/2;
  void Bottom(string s,Action f)=>Button(18,page=="field"?760:730,364,60,s,f,true,18);
  void Go(string next){
@@ -117,6 +120,8 @@ public abstract partial class GameScreen {
   // move must see the paid quest and the new draw, never a pending turn.
   game.FinishClash();
   ResetHand();play=new Move();enemy=game.Think(pip,me);Go("field");
+  if(game.ReturnedToPlayer!=null)
+   FlyToHand(game.ReturnedToPlayer,game.history[game.history.Count-1].player.colour,.46f);
   BeginAwards();
  }
  static string Plus(int n)=>n<0?n.ToString():"+"+n;

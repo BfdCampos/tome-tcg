@@ -2,18 +2,47 @@ using System;
 
 namespace Tome {
 public abstract partial class GameScreen {
- const float LiftTime=.18f;
+ const float LiftTime=.18f,SettleTime=.21f;
  const int LiftedY=678+PlayerDrop, LiftedHeight=166;
  float[] lift=Array.Empty<float>();
  float handTime;
  int front=-1;
  void ResetHand(){
-  grabbed=dragged=returning=null;
+  grabbed=dragged=returning=flying=null;
   front=-1;
   handTime=time;
   lift=new float[me.hand.Count];
  }
  Spell grabbed,dragged,returning;
+ Spell flying;
+ float flightStart,flightDuration;
+ int fromTome;
+ void FlyToHand(Spell spell,int school,float duration=.32f){
+  flying=spell;
+  fromTome=school;
+  flightStart=time;
+  flightDuration=duration;
+ }
+ // This page owns its hand slot throughout the flight. Follow the spell
+ // instance, since the next draw can have exactly the same face.
+ void FlyBack(){
+  if(flying==null)return;
+  int i=me.hand.IndexOf(flying);
+  if(i<0){flying=null;return;}
+  float t=Unit((time-flightStart)/flightDuration);
+  float e=EaseBook(t),lift=Wave(t*3.141593f);
+  float x=LooseX(fromTome),y=LooseY(fromTome);
+  x+=(Centre(i)-x)*e+(fromTome==2?-1:1)*17*lift;
+  y+=(RestY(i)-y)*e-29*lift;
+  float angle=LooseAngle*(1-e)+Arc(i)*10*e+13*lift;
+  float w=LooseW+(98-LooseW)*e+12*lift,h=LooseH+(134-LooseH)*e+16*lift;
+  Rotate(angle,x,y);
+  Picture("shadow",x-w*.68f,y-h*.26f+lift*8,w*1.36f,h*.96f);
+  var card=flying.card;
+  int effect=card.Skill(t<.5f?fromTome:card.FirstColour);
+  PrintedPage(card,effect,faceRules[effect],x-w*.5f,y-h*.5f,w,h);
+  Rotate(-angle,x,y);
+ }
  float downX,downY,dragX,dragY,lean,releaseAt;
  protected int infusion=-1;
  protected float infusionStrength;
@@ -53,6 +82,7 @@ public abstract partial class GameScreen {
   int i=HandSlot(x,y);
   if(i<0)return;
   grabbed=me.hand[i];returning=null;
+  if(grabbed==flying)flying=null;
   downX=dragX=x;downY=dragY=y;lean=0;
  }
  public void DragTo(float x,float y){
@@ -101,15 +131,15 @@ public abstract partial class GameScreen {
   int i=me.hand.IndexOf(s);
   if(i<0)return;
   int target=dragged!=null?dropTarget:releasedInto;
-  float t=dragged!=null?0:Unit((time-releaseAt)/.21f);
+  float t=dragged!=null?0:Unit((time-releaseAt)/SettleTime);
   float e=1-(1-t)*(1-t)*(1-t);
   float cx=Math.Max(26,Math.Min(374,dragX));
   float cy=Math.Max(46,Math.Min(787,dragY-42));
   bool accepted=target>=0;
-  float endX=accepted?SlotX(target):Centre(i),endY=accepted?SlotY(target):RestY(i);
+  float endX=accepted?LooseX(target):Centre(i),endY=accepted?LooseY(target):RestY(i);
   cx+=(endX-cx)*e;cy+=(endY-cy)*e;
-  float angle=lean*(1-e)+e*(accepted?0:Arc(i)*10);
-  int w=(int)(132-e*(accepted?116:34)),h=(int)(LiftedHeight-e*(accepted?145:32));
+  float angle=lean*(1-e)+e*(accepted?LooseAngle:Arc(i)*10);
+  int w=(int)Math.Round(132-e*(accepted?132-LooseW:34)),h=(int)Math.Round(LiftedHeight-e*(accepted?LiftedHeight-LooseH:32));
   int colour=accepted?target:s.card.FirstColour;
   Rotate(angle,cx,cy);
   Picture("shadow",cx-w*.66f,cy-h*.33f,w*1.34f,h*1.18f);
@@ -119,7 +149,10 @@ public abstract partial class GameScreen {
   }
   if(infusion==1)PageVines((int)cx-w/2,(int)cy-h/2,w,h,infusionStrength,false);
   if(w>102)Tile(s.card,(int)cx-w/2,(int)cy-h/2,w,h,true,colour);
-  else SpellPage(s.card.art,s.card.FirstColour,s.card.BookmarkMask,cx-w*.5f,cy-h*.5f,w,h);
+  else {
+   int effect=s.card.Skill(colour);
+   PrintedPage(s.card,effect,faceRules[effect],cx-w*.5f,cy-h*.5f,w,h);
+  }
   if(infusion==1)PageVines((int)cx-w/2,(int)cy-h/2,w,h,infusionStrength,true);
   infusion=-1;
   infusionStrength=0;
@@ -135,7 +168,8 @@ public abstract partial class GameScreen {
   int n=me.hand.Count;
   if(n==0)return;
   if(lift.Length!=n)ResetHand();
-  if(returning!=null&&(time-releaseAt>=.21f||releasedInto>=0&&returning!=play.prepare))returning=null;
+  if(flying!=null&&(time-flightStart>=flightDuration||flying==play.prepare))flying=null;
+  if(returning!=null&&(time-releaseAt>=SettleTime||releasedInto>=0&&(returning!=play.prepare||releasedInto!=play.into)))returning=null;
   int hidden=QueuedIndex;
   if(hidden>=0){
    lift[hidden]=0;
@@ -147,6 +181,7 @@ public abstract partial class GameScreen {
    action=()=>Prepare(chosen,chosen.card.FirstColour);
   }
   int focus=dragged==null?HandSlot(mouseX,mouseY):-1;
+  if(focus>=0&&me.hand[focus]==flying)focus=-1;
   float delta=Unit((time-handTime)/LiftTime);
   handTime=time;
   if(focus>=0)front=focus;
@@ -159,10 +194,11 @@ public abstract partial class GameScreen {
    DrawPage(front);
    if(lift[front]==0)front=-1;
   }
+  FlyBack();
 
   void DrawPage(int i){
    var s=me.hand[i];
-   if(s==dragged||s==returning)return;
+   if(s==dragged||s==returning||s==flying)return;
    float t=lift[i],e=t*t*(3-2*t);
    float angle=Arc(i)*10*(1-e);
    float cx=Centre(i),cy=RestY(i);

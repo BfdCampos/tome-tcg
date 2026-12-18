@@ -36,6 +36,13 @@ public abstract partial class GameScreen {
         enemy=new Move{colour=1};
         ResetHand();
     }
+    public void GaleSample(){
+        ChoiceSample();
+        var card=pip.hand[0]=new Spell{card=Card.Starter().Find(c=>c.name=="Gale")};
+        play=new Move{colour=0,into=0,prepare=me.hand[0],cast=me.hand[0]};
+        enemy=new Move{colour=2,into=2,prepare=card,cast=card};
+        Clash();
+    }
     public void LeafSample(){
         ChoiceSample();
         var cards=Card.Starter();

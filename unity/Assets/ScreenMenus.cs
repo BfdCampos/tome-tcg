@@ -5,48 +5,66 @@ public abstract partial class GameScreen {
     const string GuideInk = "61341C";
 
     void Home(){
-        float breath = 2.5f * (float)Math.Sin(2.6f*time);
-        Picture("logo",19,29 + .65f*breath,362,145);
-
-        // Keep the feet planted as the two wizards breathe.
-        Picture("shadow",215,313,171,42);
-        Picture("pip",181,155-breath,214,191+breath);
-        Picture("shadow",23,457,198,49);
-        Picture("hero",2,262+breath,244,232-breath);
-        for(int i=0;i<16;i++){
-            float age = (time*.29f + i*.143f)%1;
-            float x = (i*139)%400 + (float)Math.Sin(age*4+i)*16;
-            float y = 300 + (i*73)%230 - age*119;
-            float size = (float)Math.Sin(age*Math.PI)*(7+i%4*3);
-            if(size>1) Picture("glow",x,y,size,size);
+        Picture("logo",21,11+1.5f*Wave(1.7f*time),358,143);
+        Picture("shadow",191,292,188,48);
+        Picture("shadow",11,433,215,57);
+        Wizard(false,184,156,202,166,0,0,0,-1,out float px,out float py);
+        Wizard(true,0,262,237,205,0,0,0,-1,out float hx,out float hy);
+        // A few motes lift away from the moving staff tips.
+        for(int i=0;i<10;i++){
+            float t=(time*.39f+i*.317f)%1;
+            float x=(i%2==0?px:hx)+t*(27*Wave(3*t+i*4));
+            float y=(i%2==0?py:hy)-t*(31+7*(i%4));
+            float r=(4+i%3)*Wave(t*3.14159f);
+            if(r<1)continue;
+            Picture("glow",x-r,y-r,2*r,2*r);
+            Box(x-r*.17f,y-r*.17f,r*.34f,r*.34f,"FFFCDB",1);
         }
-        Button(51,526,298,77,"Duel Pip",Start,true,26);
-        Button(17,615,179,54,"My deck",()=>OpenList(false),false,17);
-        Button(204,615,179,54,"Card admin",()=>OpenList(true),false,17);
-        Button(97,691,206,55,"How to play",()=>{back="home";Go("help");},false,17);
+        Button(56,518,288,80,"Duel Pip",Start,true,27);
+        Button(21,612,174,55,"My deck",()=>OpenList(false),false,18);
+        Button(205,612,174,55,"Card admin",()=>OpenList(true),false,18);
+        Button(112,687,176,51,"How to play",()=>{back="home";Go("help");},false,16);
     }
 
     protected virtual void QuestPreview(int questId){}
+    readonly float[] dealLift=new float[3];
+    float lastDealFrame;
     void Opening(){
-        Button(10,16,80,42,"Back",()=>Go("home"));
-        T(88,10,284,56,"Choose a quest",27,Gold,true);
+        Button(10,14,77,44,"Back",()=>Go("home"));
+        T(91,8,218,56,"Choose a quest",25,Ink,true);
         for(int i=0;i<3;i++){
             int slot=i;
             Button(12+126*i,81,124,54,QuestBook.Get(me.quests[i]).title,()=>quest=slot,quest==i,14);
         }
-        int q=me.quests[quest];
-        QuestPreview(q);
-        T(0,416,400,40,"Opening hand",26,Gold,true);
-        T(8,459,384,29,"Tap any pages you want to replace.",16,Paper);
+        QuestPreview(me.quests[quest]);
+        T(0,427,400,43,"Tap pages to redraw",21,Ink,true);
+        float blend=lastDealFrame<started?1:1-(float)Math.Exp(-18*(time-lastDealFrame));
+        lastDealFrame=time;
         for(int i=0;i<3;i++){
             var s=me.hand[i];
             int x=14+i*125;
             bool redraw=swap.Contains(s);
-            Tile(s.card,x,redraw?496:505,122,159,redraw);
-            T(x,670,124,28,redraw?"Replace":"Keep",16,redraw?Gold:Paper,true);
-            Tap(x,493,124,208,()=>{if(!swap.Add(s))swap.Remove(s);});
+            bool over=mouseX>=x&&mouseX<x+124&&mouseY>=474&&mouseY<687;
+            float lift=(redraw?12:0)+(over?(pointerDown?-3:6):0);
+            dealLift[i]+=(lift-dealLift[i])*blend;
+            int y=500-(int)Math.Round(dealLift[i]);
+            Tile(s.card,x,y,122,163,redraw);
+            if(redraw){
+                // A small wax check hangs below the torn edge, clear of the printed effect.
+                float cx=x+61,cy=y+163;
+                Picture("shadow",cx-27,cy-13,54,38);
+                Box(cx-17,cy-15,34,34,"5D2124",17);
+                Box(cx-17,cy-17,34,34,"B33729",17);
+                Box(cx-14,cy-14,28,28,Gold,14);
+                Box(cx-12.5f,cy-12.5f,25,25,"862329",13);
+                Rotate(-45,cx,cy);
+                Box(cx-7,cy-6,3,10,Paper,1.5f);
+                Box(cx-7,cy+1,16,3,Paper,1.5f);
+                Rotate(45,cx,cy);
+            }
+            Tap(x,474,124,213,()=>{if(!swap.Add(s))swap.Remove(s);});
         }
-        Button(54,716,292,72,"Begin duel",()=>{
+        Button(72,710,256,72,"Begin duel",()=>{
             game.Open(me,quest,swap);
             game.Open(pip,0,Array.Empty<Spell>());
             Next();

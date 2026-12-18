@@ -87,8 +87,7 @@ public abstract partial class GameScreen {
             Button(204,599,122,52,"Abandon",()=>{
                 // Prepared-in-hand casts cannot survive cancelling the prepare.
                 // An older spell or a power cast is still a legal choice.
-                if(play.prepare!=null&&play.cast==play.prepare)play=new Move();
-                play.prepare=null;
+                if(play.prepare!=null)CancelQueued();
                 play.abandon=true;
                 Go("field");
             },true);

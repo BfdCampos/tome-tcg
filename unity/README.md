@@ -8,9 +8,11 @@ Open **Tome.exe** in `%LOCALAPPDATA%\TomeTCG\Game`. Keep the adjacent data and r
 
 Choose **Duel Pip**, pick a quest and mark any starting pages to replace. Each turn you can learn a red spell and still attack with blue.
 
-1. **Learn a page or skip.** Hover to inspect a page. Tap it to queue it and use **⇄** to switch colours, or drag it to a matching tome. Fire, vines or water appear on the page as you hover over a valid target. An invalid drop returns the page to your hand. The queued page leaves your hand and appears on the tome. Tap the strip marked **×** under that tome to undo, or queue another page to replace it.
+1. **Learn a page or skip.** Hover to inspect a page. Tap it to queue it and use **⇄** to switch colours, or drag it to a matching tome. Fire, vines or water appear on the page as you hover over a valid target. An invalid drop returns the page to your hand. A queued page rests loosely on the cover. The engraving counts only bound pages. Tap the strip marked **×** to send the page back to your hand, or queue another page to replace it.
 2. **Choose your attack.** Tap one of your tomes to pin it open. Tap a page or its **Choose** button, or use **No spell** for a basic attack. The lightning number previews the total before shields and separate hit effects. A hidden rival page can still change Star Chart’s bonus. You can skip learning by going straight to a tome. Changing the queued page or its colour clears your attack choice.
 3. **Cast.** Check the name and lightning total on the **Cast** button. Hover or hold **Cast** to preview the element, then release on the button to reveal both moves. Red beats green, green beats blue, and blue beats red. Ties hurt both players. Shields absorb damage before HP.
+
+**Cast** binds the queued page before the clash. Both players’ books open in learning order, with any pending page previewed at the end. Casting an older spell makes it active without moving its page. Losing a clash leaves the page bound unless a spell effect removes it. For example, Gale can return the active page of the opposing attack tome. The recap names the returned spell, then it flies back into the hand.
 
 **Skip** replaces **Cast** during the 2.2-second clash and 2.4-second recap. The gold bar above it counts down to the next turn. Tap **Skip** to advance immediately. Damage resolves at cast time. Quest progress, rewards and the next draw wait until the recap closes or you skip. The same log entry updates once, even after a trip through the journal. On a lethal hit, the final result handles the last reward. The final result stays until you choose **Home** or **Rematch**.
 
@@ -62,6 +64,7 @@ Run `.\Tome.exe -tomeTest` from the build folder for an automated duel. Keep the
 | `-leafCheck` | Rival hand count, printed pages, corner curl and page turn |
 | `-choiceCheck` | Fireball, hover, selected attack, No spell and the matching recap |
 | `-dropCheck` | Drag the first page into its tome and undo it using the title strip |
+| `-galeCheck` | Gale returns Fireball after a clash, including the recap and flight back to hand |
 | `-awardCheck` | Quest completion, reward celebration and scroll transition |
 | `-journalCheck` | Six sample turns, menu, battle log pages and a turn breakdown |
 | `-elementCheck` | Fire and water through the lift, page turn and settling animation |

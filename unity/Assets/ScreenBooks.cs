@@ -25,16 +25,19 @@ public abstract partial class GameScreen {
     static int SlipY(int id)=>SlotY(id)+(id<3?41:24);
     static int SlipHeight(int id)=>id<3?23:18;
     bool HasQueued(int id)=>id<3&&play.prepare!=null&&play.into==id;
-    int PreviewCount(int id)=>(id<3?me:pip).books[id%3].Count+(HasQueued(id)?1:0);
+    int BoundCount(int id)=>(id<3?me:pip).books[id%3].Count;
+    int PreviewCount(int id)=>BoundCount(id)+(HasQueued(id)?1:0);
     bool InsideSlip(int id,float x,float y)=>y>=SlipY(id)&&y<SlipY(id)+SlipHeight(id)
         &&Math.Abs(x-SlotX(id))<SlipWidth(id)*.5f;
     void CancelQueued(){
+        FlyToHand(play.prepare,play.into);
         // An independent spell or Power choice is still valid on its own.
         if(play.cast==play.prepare)play=new Move();
         else {play.prepare=null;play.into=0;}
     }
     bool InsideSlot(int id,float x,float y){
         if(HasQueued(id)&&InsideSlip(id,x,y))return false;
+        if(HasQueued(id)&&Math.Abs(x-LooseX(id))<24&&Math.Abs(y-LooseY(id))<32)return true;
         float dx=Math.Abs(x-SlotX(id));
         if(dx<CoverWidth(id)*.5f+6&&Math.Abs(y-SlotY(id))<CoverHeight(id)*.5f+5&&
            (id>=3||y<SlipY(id)+3))
@@ -140,6 +143,38 @@ public abstract partial class GameScreen {
             Sphere(x,y,2.5f,spellLight[c]);
         }
     }
+    // A loose page rests across the fore-edge. Its left edge clears the gilt count.
+    const int LooseW=48,LooseH=64;
+    const float LooseAngle=-9;
+    static float LooseX(int id)=>SlotX(id)+35;
+    static float LooseY(int id)=>SlotY(id)-9;
+    void LoosePage(int c,float x,float y,float angle,float scale){
+        var card=play.prepare.card;
+        int effect=card.Skill(c);
+        float w=LooseW*scale,h=LooseH*scale;
+        Rotate(angle,x,y);
+        Picture("shadow",x-w*.67f,y-h*.38f,w*1.34f,h*1.10f);
+        PrintedPage(card,effect,faceRules[effect],x-w*.5f,y-h*.5f,w,h);
+        Rotate(-angle,x,y);
+    }
+    int beforeBinding;
+    void BindPage(float age){
+        if(play.prepare==null||age>=.60f)return;
+        int c=play.into;
+        float lift=EaseBook(age/.21f),tuck=EaseBook((age-.21f)/.23f);
+        float fade=EaseBook((age-.44f)/.16f);
+        float x=SlotX(c)-17*lift,y=SlotY(c)-14*lift+12*fade;
+        float px=x+(35+38*lift)*(1-tuck),py=y-9+9*lift;
+        float angle=LooseAngle*(1-lift);
+        // Move beyond the edge before passing behind the front cover.
+        AwardOpacity(1-fade);
+        if(age>=.21f&&tuck<1)LoosePage(c,px,py,angle,1);
+        EngravedTome(c,x,y,CoverWidth(c),CoverHeight(c),1,beforeBinding+(tuck>.8f?1:0));
+        if(age<.21f)LoosePage(c,px,py,angle,1);
+        float r=36*Wave(tuck*3.141593f);
+        if(r>0)Picture("glow",x+36-r,y-r,2*r,2*r);
+        AwardOpacity(1);
+    }
     void Row(Mage p){
         UpdateBooks();
         bool own=p==me;
@@ -155,7 +190,9 @@ public abstract partial class GameScreen {
             bool legal=dragging&&own&&dragged.card.CanLearn(c);
             TomeSocket(own,cx,cy,w,h,dragging?legal:selected||pending);
             if(coverTravel[id]<=0){
-                EngravedTome(c,cx,cy,w,h,1,PreviewCount(id));
+                EngravedTome(c,cx,cy,w,h,1,BoundCount(id));
+                if(queued&&(returning!=top||time-releaseAt>=SettleTime))
+                    LoosePage(c,LooseX(c),LooseY(c),LooseAngle,1);
                 if(legal&&dropTarget!=c)DropRim(c,cx,cy,w,h);
                 if(top!=null)SpellSlip(p,id,top);
                 string status=c==0&&p.redLock==game.turn?"Locked":
@@ -221,7 +258,13 @@ public abstract partial class GameScreen {
         float t=coverTravel[id];
         int c=id%3;
         BookPose(id,t,out float spine,out float y,out float w,out float h,out float hinge);
-        OpenVolume(c,PreviewCount(id),spine,y,w,h,1-EaseBook(t/.72f),EaseBook((t-.37f)/.63f));
+        OpenVolume(c,BoundCount(id),spine,y,w,h,1-EaseBook(t/.72f),EaseBook((t-.37f)/.63f));
+        if(HasQueued(id)&&t<.43f){
+            float nest=EaseBook(t/.43f);
+            AwardOpacity(1-nest);
+            LoosePage(c,spine+w*(.5f+35f/95*(1-nest)),y-9*(1-nest),LooseAngle*(1-nest),w/95);
+            AwardOpacity(1);
+        }
         if(t>=1)BookPages(id,pinned);
         if(id==bookTarget){
             float age=time-liftStart;
@@ -308,8 +351,8 @@ public abstract partial class GameScreen {
         bool locked=c==0&&owner.redLock==game.turn;
         Spell At(int index){
             if(index<0||index>=count)return null;
-            if(index==0&&HasQueued(id))return play.prepare;
-            return owner.books[c][count-index-1];
+            if(index==owner.books[c].Count&&HasQueued(id))return play.prepare;
+            return owner.books[c][index];
         }
         float dt=Unit((time-choiceTime)/.14f);
         choiceTime=time;
