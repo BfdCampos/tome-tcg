@@ -3,7 +3,7 @@ using System;
 namespace Tome {
 public abstract partial class GameScreen {
     sealed class Parchment {
-        public float cx,cy,width,roll;
+        public float cx,cy,width,roll,extension,lift;
         public float sampled;
         public bool hovering;
     }
@@ -30,6 +30,8 @@ public abstract partial class GameScreen {
                    &&Math.Abs(mouseY-cy)<Math.Max(h*.5f,w*(.27f+.11f*roll.roll));
         float elapsed=Math.Max(0,time-roll.sampled);
         roll.sampled=time;
+        roll.lift=Unit(roll.lift-elapsed/.30f);
+        roll.extension=Unit(roll.extension-elapsed/.27f);
         roll.roll=Unit(roll.roll+(roll.hovering?elapsed/.31f:-elapsed/.24f));
         roll.hovering=focus;
         roll.cx=cx;
@@ -46,18 +48,30 @@ public abstract partial class GameScreen {
         }
     }
     void DrawParchment(Mage p,Parchment roll,float progress){
-        float lift=RollEase(progress);
+        if(progress>0){
+            roll.lift=progress;
+            roll.roll=Math.Max(roll.roll,Unit(progress/.58f));
+            roll.extension=Math.Max(roll.extension,Unit((progress-.32f)/.68f));
+            roll.sampled=time;
+        }
         float open=RollEase(Math.Max(roll.roll,progress));
         // Face the reader first. The rollers then expose more of the same inked sheet.
         float turn=RollEase(Math.Min(1,Math.Max(roll.roll,progress)*1.45f));
         float facing=(p==me?1:-1)*(1-turn);
+        float lift=RollEase(roll.lift),extension=RollEase(roll.extension);
+        int count=p.Quest<0?0:Match.Goals.GetLength(1);
+        while(count>0&&string.IsNullOrEmpty(Match.Goals[p.Quest,count-1]))count--;
+        int previous=count==0?0:Math.Min(count-1,p.step),remaining=Math.Max(0,count-1-previous);
+        float width=roll.width+(300-roll.width)*lift;
+        // Centre the whole exposed sheet as the separate rollers feed out.
+        float pitch=width*.25333f*extension;
         float cx=roll.cx+(200-roll.cx)*lift;
-        float cy=roll.cy+(350-roll.cy)*lift-4*turn*(1-lift);
-        float width=roll.width+(362-roll.width)*lift;
+        float cy=(roll.cy-4*turn)*(1-lift)+340*lift+(previous-remaining)*pitch*.5f;
         float height=width*(.48f+.28f*open);
-        if(progress<=0)Picture("shadow",cx-width*.48f,cy+height*.14f,width*.96f,height*.51f);
+        float foot=cy+height*.14f+remaining*pitch;
+        Picture("shadow",cx-width*.48f,foot,width*.96f,height*.51f);
         ScrollPaper(p==me?0:1,cx,cy,width,open,facing,p.Quest,p.step,
-                    p==me&&play.abandon,progress>.55f);
+                    p==me&&play.abandon,extension);
     }
     void Quests(){
         DrawBoard();
@@ -66,7 +80,6 @@ public abstract partial class GameScreen {
         BookFocus(RollEase(t));
         DrawParchment(reading,reading==me?playerScroll:rivalScroll,t);
         Tap(0,-Inset,400,CanvasHeight,()=>Go("field"));
-        Tap(19,207,362,286,null);
         if(t<1||reading!=me||me.Quest<0)return;
         if(play.abandon){
             Button(115,574,170,48,"Keep quest",()=>{play.abandon=false;Go("field");});

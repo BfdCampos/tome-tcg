@@ -3,6 +3,8 @@ using System.Linq;
 using static Tome.Card;
 namespace Tome {
 public abstract partial class GameScreen {
+ public const int PlayerDrop=30,HeroDrop=46;
+ const int HeroTargetY=376+HeroDrop;
  protected bool muted;
  static float Wave(float angle)=>(float)Math.Sin(angle);
  static float Unit(float t)=>Math.Max(0,Math.Min(1,t));
@@ -47,31 +49,24 @@ public abstract partial class GameScreen {
    shield=since<.39f?Meter(before.shield,lowShield,since/.23f):Meter(lowShield,p.shield,(since-.39f)/.2f);
    if(since<.44f)power=before.power;
   }
-  string side=own?"0":"1",accent=own?"FFD260":"D7A4FF";
-  Picture("shadow",x-14,y-4,196,67);
-  Box(x+14,y+6,151,21,own?"925222":"4C2069",10);
-  Box(x+15,y+7,149,19,"2D1A31",9);
-  if(since>0&&since<.39f&&before.hp>hp)Box(x+17,y+9,146*before.hp/80f,15,"FFAD41",8);
-  if(hp>0){
-   float w=146*hp/80f;
-   Box(x+17,y+9,w,15,own?"EA9211":"7627AF",8);
-   Box(x+18,y+10,w-1,6,own?"FFDF51":"AD59EE",4);
-  }
-  Picture("heart"+side,x,y+1,32,31);
-  T(x+39,y+5,98,22,hp+" / 80",14,own&&hp>57?"36200F":Paper);
-  Box(x+41,y+26,90,21,"E32B1A2C",9);
-  Picture("bolt"+side,x+44,y+25,17,22);
-  T(x+61,y+25,23,22,power.ToString(),15,accent,true);
-  Picture("shield"+side,x+86,y+26,18,20);
-  T(x+104,y+25,23,22,shield.ToString(),15,accent,true);
+  string side=own?"0":"1";
+  int trail=since>0&&since<.39f&&before.hp>hp?before.hp:0;
+  LifeBar(own,x,y,hp,trail);
+  Picture("heart"+side,x-1,y-1,34,34);
+  T(x+39,y+5,98,22,hp+" / 80",14,own&&hp>57?"35190C":Paper);
+  Picture("bolt0",x+45,y+27,15,19);
+  T(x+60,y+25,23,22,power.ToString(),15,Paper,true);
+  Picture("shield"+side,x+88,y+27,17,19);
+  T(x+104,y+25,23,22,shield.ToString(),15,Paper,true);
  }
+ protected virtual void LifeBar(bool own,float x,float y,int health,int trail){}
  protected virtual void TitleSlip(float x,float y,float w,float h)=>Picture("slip",x,y,w,h);
  protected virtual void EngravedTome(int colour,float cx,float cy,float w,float h,float tilt,int count){
   TiltedTome(colour,cx,cy,w,h,tilt);
  }
  protected virtual void TomeSocket(bool own,float cx,float cy,float w,float h,bool selected){}
  protected virtual void ScrollPaper(int slot,float cx,float cy,float width,float reveal,float facing,
-                                    int quest,int step,bool abandoning,bool detailed){}
+                                    int quest,int step,bool abandoning,float extension){}
  const float LaunchAt=.72f,CollideAt=.90f,PushAt=1.32f,StrikeAt=1.60f;
  static readonly string[] spellEdge={"E12B0A","035642","1246CE"};
  static readonly string[] spellBody={"FF8115","24D780","00BCFF"};
@@ -87,9 +82,9 @@ public abstract partial class GameScreen {
   bool launched=clash&&age>=LaunchAt;
   int us=launched?play.colour:-1,them=launched?enemy.colour:-1;
   Picture("shadow",219,258,144,42);
-  Picture("shadow",33,422,161,46);
+  Picture("shadow",33,422+HeroDrop,161,46);
   Wizard(false,214,155,154,129,charge,release,game.result>=0?hurt:0,them,out float px,out float py);
-  Wizard(true,22,304,175,146,charge,release,game.result<=0?hurt:0,us,out float hx,out float hy);
+  Wizard(true,22,304+HeroDrop,175,146,charge,release,game.result<=0?hurt:0,us,out float hx,out float hy);
   if(clash){
    if(!launched){
     Gather(hx,hy,age);
@@ -97,12 +92,12 @@ public abstract partial class GameScreen {
    }else{
     BeamClash(age,hx,hy,px,py,us,them);
     if(game.result>=0)Impact(us,290,225,age-StrikeAt,game.result==0?.72f:1);
-    if(game.result<=0)Impact(them,109,376,age-StrikeAt,game.result==0?.72f:1);
+    if(game.result<=0)Impact(them,109,HeroTargetY,age-StrikeAt,game.result==0?.72f:1);
     if(game.result>=0)StrikeReadout(pip,pipBefore,290,225,age-StrikeAt);
-    if(game.result<=0)StrikeReadout(me,mineBefore,109,376,age-StrikeAt);
+    if(game.result<=0)StrikeReadout(me,mineBefore,109,HeroTargetY,age-StrikeAt);
    }
   }
-  Health(pip,209,107);Health(me,24,253);
+  Health(pip,209,107);Health(me,24,253+HeroDrop);
  }
  void StrikeReadout(Mage p,BeforeClash before,float x,float y,float t){
   int blocked=p.absorbed-before.absorbed,damage=p.lost-before.lost;
@@ -201,9 +196,9 @@ public abstract partial class GameScreen {
   for(int i=-1;i<=1;i++)Box(345,41+i*6,19,2,Paper,1);
   Tap(330,17,50,51,()=>{back="field";Go("help");});
   Scroll(pip,23,132,127,83);
-  Scroll(me,247,329,131,86);
+  Scroll(me,247,329+HeroDrop,131,86);
   Row(me);
-  Pile(336,431,me);
+  Pile(336,431+PlayerDrop,me);
  }
  protected virtual void TiltedTome(int colour,float cx,float cy,float w,float h,float tilt){
   Picture("tome"+colour,cx-w*.5f,cy-h*.5f,w,h);
@@ -218,30 +213,30 @@ public abstract partial class GameScreen {
    var d=play.prepare.card;
    int other=d.NextColour(play.into);
    // Cycle only through the tomes that can learn this page.
-   Box(279,766,46,46,"BDDCAB56",23);
-   Box(281,768,42,42,tone[other],21);
-   Box(283,770,38,16,"28FFFFFF",9);
+   Box(279,766+PlayerDrop,46,46,"BDDCAB56",23);
+   Box(281,768+PlayerDrop,42,42,tone[other],21);
+   Box(283,770+PlayerDrop,38,16,"28FFFFFF",9);
    for(int j=0;j<2;j++){
-    Rotate(180*j,302,789);
-    Box(291,784,22,2,Paper,1);
-    Rotate(45,313,785);
-    Box(304,784,10,2,Paper,1);
-    Rotate(-45,313,785);
-    Rotate(-180*j,302,789);
+    Rotate(180*j,302,789+PlayerDrop);
+    Box(291,784+PlayerDrop,22,2,Paper,1);
+    Rotate(45,313,785+PlayerDrop);
+    Box(304,784+PlayerDrop,10,2,Paper,1);
+    Rotate(-45,313,785+PlayerDrop);
+    Rotate(-180*j,302,789+PlayerDrop);
    }
-   Tap(277,764,51,51,()=>Prepare(play.prepare,other));
+   Tap(277,764+PlayerDrop,51,51,()=>Prepare(play.prepare,other));
   }
   if(me.Legal(play,game.turn)){
-   Button(131,762,138,53,"Cast",Clash,true,20);
+   Button(131,762+PlayerDrop,138,53,"Cast",Clash,true,20);
    if(dragged==null){
     float x=SlotX(play.colour)-25;
-    Picture("glow",x-21,453,42,42);
-    Picture("bolt0",x-10,461,20,26);
-    if(mouseX>=131&&mouseX<269&&mouseY>=762&&mouseY<815){
+    Picture("glow",x-21,448+PlayerDrop,42,42);
+    Picture("bolt0",x-10,456+PlayerDrop,20,26);
+    if(mouseX>=131&&mouseX<269&&mouseY>=762+PlayerDrop&&mouseY<815+PlayerDrop){
      float age=(time*1.8f)%1;
      for(int i=0;i<7;i++){
       float t=(age+i*.143f)%1;
-      Fragment(play.colour,146+108*t,761-6*Wave(t*3.14159f),1.8f*Wave(t*3.14159f),i*40+age*180);
+      Fragment(play.colour,146+108*t,761+PlayerDrop-6*Wave(t*3.14159f),1.8f*Wave(t*3.14159f),i*40+age*180);
      }
     }
    }

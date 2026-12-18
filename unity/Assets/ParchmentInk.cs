@@ -37,6 +37,33 @@ public static class ParchmentInk {
         Draw(font,text,b,cx,cy-(b.top+b.bottom)*scale*.5f,scale,pigment,leftAlign);
     }
 
+    // The short lines used in the narrow tome columns are a single paragraph
+    // on a loose page. Wrap to measured ink width and reserve four normal rows.
+    public static void Paragraph(Font font,string[] source,float x,float cy,float width,float height,
+                                 float lineStep,Color32 pigment){
+        var words=string.Join(" ",source).Split(' ');
+        font.RequestCharactersInTexture("Hg "+string.Join(" ",source),GlyphSize,FontStyle.Normal);
+        var metrics=Measure(font,"Hg");
+        float scale=height/Mathf.Max(1,metrics.top-metrics.bottom);
+        var rows=new System.Collections.Generic.List<string>();
+        for(int attempt=0;attempt<6;attempt++){
+            rows.Clear();
+            string row="";
+            foreach(var word in words){
+                string next=row.Length==0?word:row+" "+word;
+                if(row.Length>0&&Measure(font,next).Width*scale>width){
+                    rows.Add(row);
+                    row=word;
+                }else row=next;
+            }
+            if(row.Length>0)rows.Add(row);
+            if(rows.Count<=4||rows.Count*scale<=4*height/(metrics.top-metrics.bottom))break;
+            scale*=.92f;
+        }
+        float fit=Mathf.Min(1f,4f/Mathf.Max(1,rows.Count),scale*(metrics.top-metrics.bottom)/height);
+        PrintLines(font,rows.ToArray(),x,cy,width,height*fit,lineStep*fit,pigment,true);
+    }
+
     // cy is the first row's centre. Each row shares one baseline offset and
     // scale, even if only one contains capitals or letters with descenders.
     public static void PrintLines(Font font,string[] lines,float cx,float cy,float width,float height,

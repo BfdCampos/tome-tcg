@@ -74,7 +74,7 @@ public sealed class QuestScrollMesh {
     readonly Vector3[] vertices=new Vector3[SheetSize+2*RollerSize];
     readonly Vector2[] uv=new Vector2[SheetSize+2*RollerSize];
     readonly Vector2[] detail=new Vector2[SheetSize+2*RollerSize];
-    float previous=-1;
+    float previous=-1,previousTop,previousBottom;
 
     public QuestScrollMesh(){
         Mesh=new Mesh { name="Illuminated quest parchment" };
@@ -98,15 +98,17 @@ public sealed class QuestScrollMesh {
         indices.Add(a);indices.Add(b);indices.Add(c);
         indices.Add(c);indices.Add(b);indices.Add(d);
     }
-    public void Pose(float reveal){
+    public void Pose(float reveal,float top=0,float bottom=0){
         reveal=Clamp01(reveal);
-        if(Abs(reveal-previous)<.00001f)return;
+        if(Abs(reveal-previous)<.00001f&&top==previousTop&&bottom==previousBottom)return;
         previous=reveal;
-        float axis=Lerp(Closed,Open,reveal);
-        float turn=(axis-Open)/RollRadius;
+        previousTop=top;
+        previousBottom=bottom;
+        float baseAxis=Lerp(Closed,Open,reveal);
+        float upper=baseAxis+top,lower=baseAxis+bottom;
         for(int y=0;y<=Along;y++){
-            float py=(2f*y/Along-1)*axis;
-            float distance=axis-Abs(py);
+            float py=Lerp(-lower,upper,(float)y/Along);
+            float distance=Min(upper-py,lower+py);
             float curl=1-SmoothStep(0,1,distance/.20f);
             float shade=1-SmoothStep(0,1,(distance-.09f)/.105f);
             for(int x=0;x<=Across;x++){
@@ -126,6 +128,8 @@ public sealed class QuestScrollMesh {
             for(int side=0;side<2;side++){
                 int start=SheetSize+side*RollerSize+j*Profile.Length;
                 int sign=side==0?1:-1;
+                float axis=side==0?upper:lower;
+                float turn=(axis-Open)/RollRadius;
                 float s=Sin(a+sign*turn),c=Cos(a+sign*turn);
                 for(int k=0;k<Profile.Length;k++){
                     Station station=Profile[k];

@@ -53,8 +53,11 @@ Shader "Tome/SpellPage" {
     page=ribbon(page,p,_Slots.z,1421,2);
     if(_Stamps[0].z>0){
      // A fine tapered rule ends in a lozenge, printed into the fibres.
-     float2 offset=(p-float2(.414,.657))*float2(288,416);
-     float strokeInk=(1-smoothstep(.35,1.7,abs(offset.y)))*(1-smoothstep(50,98,abs(offset.x)));
+     float2 inset=abs(p-float2(.50,.790))-float2(.435,.130);
+     float room=(1-smoothstep(-.006,.012,max(inset.x,inset.y)))*(1-smoothstep(.85,.92,p.y));
+     page.rgb=lerp(page.rgb,page.rgb*float3(.99,.939,.85),room);
+     float2 offset=(p-float2(.50,.657))*float2(288,416);
+     float strokeInk=(1-smoothstep(.35,1.7,abs(offset.y)))*(1-smoothstep(80,128,abs(offset.x)));
      float diamond=1-smoothstep(2.4,4,abs(offset.x)+abs(offset.y));
      page.rgb=lerp(page.rgb,page.rgb*float3(.47,.24,.11),max(strokeInk,diamond)*.8);
      [unroll] for(int j=0;j<3;j++){

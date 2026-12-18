@@ -22,13 +22,21 @@ public abstract partial class GameScreen {
         };
     }
 
+    // Gallery only. Return the active match's original step for restoration.
+    public int QuestSample(int step){
+        if(step<0||step>=3)throw new System.ArgumentOutOfRangeException(nameof(step));
+        int previous=me.step;
+        me.step=step;
+        return previous;
+    }
+
     public Card DragSample(int school,Card restore=null){
         ResetHand();
         Card original=me.hand[0].card;
         me.hand[0].card=restore??BookmarkSamples.Pages[school==1?2:5];
         if(restore==null){
             Grab(Centre(0),RestY(0));
-            DragTo(SlotX(school),530);
+            DragTo(SlotX(school),SlotY(school));
         }
         return original;
     }

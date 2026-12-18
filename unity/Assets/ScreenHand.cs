@@ -3,6 +3,7 @@ using System;
 namespace Tome {
 public abstract partial class GameScreen {
  const float LiftTime=.18f;
+ const int LiftedY=678+PlayerDrop, LiftedHeight=166;
  float[] lift=Array.Empty<float>();
  float handTime;
  int front=-1;
@@ -18,21 +19,25 @@ public abstract partial class GameScreen {
  protected float infusionStrength;
  float enteredTome;
  int dropTarget=-1,releasedInto=-1;
+ static float FanStep(int count)=>Math.Min(90,288f/Math.Max(1,count-1));
  float Centre(int i){
   int n=me.hand.Count;
-  return 200+(i-(n-1)*.5f)*Math.Min(82,288f/Math.Max(1,n-1));
+  return 200+(i-(n-1)*.5f)*FanStep(n);
  }
  float Arc(int i)=>(Centre(i)-200)/125;
- float RestY(int i)=>684+14*Arc(i)*Arc(i);
+ float RestY(int i)=>LiftedY+6+14*Arc(i)*Arc(i);
  int HandSlot(float x,float y){
   if(page!="field"||me.hand.Count==0)return -1;
+  // The action row begins just below the raised page. Even the outer
+  // cards of a wide fan must leave Cast and the colour switch clear.
+  if(y>=LiftedY+LiftedHeight/2)return -1;
   int n=me.hand.Count;
-  float step=Math.Min(82,288f/Math.Max(1,n-1)),first=Centre(0);
+  float step=FanStep(n),first=Centre(0);
   if(x<first-49||x>400-first+49)return -1;
   int slot=Math.Max(0,Math.Min(n-1,(int)Math.Floor((x-first)/step+.5f)));
   float d=y-RestY(slot);
   if(d>=-68&&d<=72)return slot;
-  if(front>=0&&lift[front]>.05f&&Math.Abs(x-Centre(front))<68&&y>=595&&y<761)return front;
+  if(front>=0&&lift[front]>.05f&&Math.Abs(x-Centre(front))<68&&y>=LiftedY-LiftedHeight/2)return front;
   return -1;
  }
  public void Grab(float x,float y){
@@ -51,7 +56,8 @@ public abstract partial class GameScreen {
   dropTarget=-1;
   for(int c=0;c<3;c++){
    if(!dragged.card.CanLearn(c))continue;
-   if(Math.Abs(x-SlotX(c))<56&&y>=474&&y<596)dropTarget=c;
+   const int reach=56;
+   if(Math.Abs(x-SlotX(c))<reach&&y>=SlotY(c)-reach&&y<SlipY(c)+SlipHeight(c)+5)dropTarget=c;
   }
   if(dropTarget!=previous)enteredTome=time;
  }
@@ -87,7 +93,7 @@ public abstract partial class GameScreen {
   float endX=accepted?SlotX(target):Centre(i),endY=accepted?SlotY(target):RestY(i);
   cx+=(endX-cx)*e;cy+=(endY-cy)*e;
   float angle=lean*(1-e)+e*(accepted?0:Arc(i)*10);
-  int w=(int)(132-e*(accepted?116:34)),h=(int)(166-e*(accepted?145:32));
+  int w=(int)(132-e*(accepted?116:34)),h=(int)(LiftedHeight-e*(accepted?145:32));
   int colour=accepted?target:s.card.FirstColour;
   Rotate(angle,cx,cy);
   Picture("shadow",cx-w*.66f,cy-h*.33f,w*1.34f,h*1.18f);
@@ -140,8 +146,8 @@ public abstract partial class GameScreen {
    float angle=Arc(i)*10*(1-e);
    float cx=Centre(i),cy=RestY(i);
    cx+=e*(Math.Max(80,Math.Min(320,cx))-cx);
-   cy+=e*(678-cy);
-   int w=(int)Math.Round(98+34*e),h=(int)Math.Round(134+32*e);
+   cy+=e*(LiftedY-cy);
+   int w=(int)Math.Round(98+34*e),h=(int)Math.Round(134+(LiftedHeight-134)*e);
    Rotate(angle,cx,cy);
    Tile(s.card,(int)Math.Round(cx-w*.5f),(int)Math.Round(cy-h*.5f),w,h,selected,selected?play.into:s.card.FirstColour);
    Rotate(-angle,cx,cy);

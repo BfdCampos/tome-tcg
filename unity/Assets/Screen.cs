@@ -141,7 +141,7 @@ public abstract partial class GameScreen {
 
  // All face details live in the same coordinate system, independent of fan,
  // inspection and drag scale. The final texture is what receives the effects.
- public const float RuleStart=.706f,RuleStep=.081f;
+ public const float RuleStart=.703f,RuleStep=.064f;
  protected abstract void PrintedPage(Card card,int effect,string[] rules,float x,float y,float w,float h);
  protected static void ForBadges(Card card,Action<float,float,float,float,string,int> draw){
   int mask=card.BookmarkMask, badge=0;

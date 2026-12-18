@@ -116,6 +116,7 @@ screen.Run();
 new TestScreen().CheckBookmarks();
 
 class TestScreen:GameScreen {
+ const int TomeY=530+PlayerDrop, HandY=710+PlayerDrop, CastY=790+PlayerDrop;
  float clock;
  float bookFocus;
  readonly System.Collections.Generic.List<(bool own,float cx)> litSockets=new();
@@ -123,7 +124,7 @@ class TestScreen:GameScreen {
   if(selected)litSockets.Add((own,cx));
  }
  void RequireAttackSocket(int colour){
-  if(litSockets.Count!=1||litSockets[0]!=(true,86+114*colour))
+  if(litSockets.Count!=1||litSockets[0]!=(true,80+120*colour))
    throw new Exception($"Expected only attack tome {colour} lit, saw {string.Join(", ",litSockets)}");
  }
  protected override void BookFocus(float amount){
@@ -138,7 +139,7 @@ class TestScreen:GameScreen {
  readonly System.Collections.Generic.List<(int x,int count,float alpha)> counters=new();
  readonly System.Collections.Generic.List<(int effect,string[] lines)> pageRules=new();
  readonly System.Collections.Generic.List<string> cardTitles=new();
- readonly System.Collections.Generic.List<(int slot,float width,float reveal,float facing,bool detailed,bool abandoning)> scrolls=new();
+ readonly System.Collections.Generic.List<(int slot,float cx,float cy,float width,float reveal,float facing,float extension,bool abandoning)> scrolls=new();
  readonly System.Collections.Generic.List<(float x,float y,float size,float angle,float tilt,bool rival)> leaves=new();
  protected override void TomeLeaf(float x,float y,float size,float angle,float tilt){
   if(!float.IsFinite(x)||!float.IsFinite(y)||!float.IsFinite(angle)||
@@ -151,8 +152,8 @@ class TestScreen:GameScreen {
  protected override void Wizard(bool hero,float x,float y,float w,float h,float charge,float release,float hurt,
    int colour,out float tipX,out float tipY){
   wizards.Add((hero,colour,charge,hurt));
-  tipX=hero?137:245;
-  tipY=hero?333:251;
+  tipX=x+(hero?115:31);
+  tipY=y+(hero?29:96);
  }
  protected override void Beam(float x1,float y1,float x2,float y2,int colour,float intensity){
   if(intensity>0)beams.Add((x1,y1,x2,y2,colour,intensity));
@@ -163,12 +164,13 @@ class TestScreen:GameScreen {
   base.EngravedTome(colour,cx,cy,w,h,tilt,count);
  }
  protected override void ScrollPaper(int slot,float cx,float cy,float width,float reveal,float facing,
-                                     int quest,int step,bool abandoning,bool detailed){
-  if(slot is <0 or >1||!float.IsFinite(facing)||!float.IsFinite(reveal)||reveal<0||reveal>1)
+                                     int quest,int step,bool abandoning,float extension){
+  if(slot is <0 or >1||!float.IsFinite(facing)||!float.IsFinite(reveal)||reveal<0||reveal>1||
+     !float.IsFinite(extension)||extension<0||extension>1)
    throw new Exception("Invalid scroll pose");
   if(TestQuest(slot)!=(quest,step))throw new Exception("Parchment ink uses the wrong objective");
-  scrolls.Add((slot,width,reveal,facing,detailed,abandoning));
-  base.ScrollPaper(slot,cx,cy,width,reveal,facing,quest,step,abandoning,detailed);
+  scrolls.Add((slot,cx,cy,width,reveal,facing,extension,abandoning));
+  base.ScrollPaper(slot,cx,cy,width,reveal,facing,quest,step,abandoning,extension);
  }
  readonly System.Collections.Generic.List<(string asset,float w,bool rival)> pictures=new();
  static readonly JsonSerializerOptions Json=new(){IncludeFields=true};
@@ -236,16 +238,16 @@ class TestScreen:GameScreen {
   bool Lifted()=>pages.Any(p=>p.w>110);
   bool TomePopup()=>pictures.Any(p=>p.asset.StartsWith("open"));
   foreach(var side in new[]{
-   (bookX:314.25f,bookY:530.75f,deckX:359.38f,deckY:463.12f,deckLeft:336,cardX:308.25f),
-   (bookX:117.4f,bookY:65.5f,deckX:40.87f,deckY:44.13f,deckLeft:18,cardX:75.75f)
+   (bookX:320.25f,bookY:TomeY+.75f,deckX:359.38f,deckY:463.12f+PlayerDrop,deckLeft:336,cardX:308.25f),
+   (bookX:111.4f,bookY:61.5f,deckX:40.87f,deckY:44.13f,deckLeft:18,cardX:75.75f)
   }){
-   Point(side.cardX,710.6f,.01f);
-   Point(side.cardX,710.6f,.09f);
+   Point(side.cardX,HandY+.6f,.01f);
+   Point(side.cardX,HandY+.6f,.09f);
    float growing=pages.Max(p=>p.w);
    if(growing<=98||growing>=132)throw new Exception("Expected a progressive hand lift");
-   Point(side.cardX,710.6f,.12f);
+   Point(side.cardX,HandY+.6f,.12f);
    var raised=pages.Single(p=>p.w>110);
-   if(raised.y<591)throw new Exception("Lifted card obscures a tome title slip");
+   if(raised.y<TomeY+64)throw new Exception("Lifted card obscures a tome title slip");
    if(pages.Count!=4||raised.w!=132||raised.h!=166||raised.y>=pages.Where(p=>p.w<=110).Min(p=>p.y)||
       side.cardX<raised.x||side.cardX>raised.x+raised.w)
     throw new Exception("Hover should lift one card in place");
@@ -253,7 +255,7 @@ class TestScreen:GameScreen {
    Point(side.bookX,side.bookY,.035f);
    bool mine=side.bookY>100;
    var covers=engravings.Where(p=>p.c==(mine?2:0)).Select(p=>p.w).OrderBy(w=>w).ToArray();
-   if(covers.Length!=2||(mine?covers[1]<=86:covers[0]<=49))
+   if(covers.Length!=2||(mine?covers[1]<=95:covers[0]<=56))
     throw new Exception("Tome did not start lifting immediately");
    Point(side.bookX,side.bookY,.16f);
    if(!pictures.Any(p=>p.asset==(mine?"leafR2":"leafR0")))
@@ -264,8 +266,8 @@ class TestScreen:GameScreen {
    Point(side.deckX,side.deckY,.3f);
    if(TomePopup()||Lifted()||counters.Single().x!=side.deckLeft)
     throw new Exception("Tome popup obscured the deck tap");
-   Point(side.cardX,710.6f,.01f);
-   Point(side.cardX,710.6f,.3f);
+   Point(side.cardX,HandY+.6f,.01f);
+   Point(side.cardX,HandY+.6f,.3f);
    if(!Lifted()||counters.Single().x!=side.deckLeft)
     throw new Exception("Deck counter prevented hand inspection");
    Point(side.deckX,side.deckY,.01f,true);
@@ -277,7 +279,7 @@ class TestScreen:GameScreen {
   if(counters.Count!=0||Lifted()||TomePopup())throw new Exception("Lingering field overlay");
   foreach(bool mine in new[]{true,false}){
    for(int c=0;c<3;c++){
-    int x=mine?86+114*c:117+83*c,y=mine?530:65;
+    int x=mine?80+120*c:111+89*c,y=mine?TomeY:61;
     Point(x,y,.01f);
     void SampleLeaves(float elapsed,string phase){
      Point(x,y,elapsed);
@@ -293,7 +295,7 @@ class TestScreen:GameScreen {
       throw new Exception($"Missing distinct green leaves during {phase}");
     }
     SampleLeaves(.08f,"lift");
-    if(!engravings.Any(t=>t.c==c&&t.rival!=mine&&t.w>(mine?86:49)))
+    if(!engravings.Any(t=>t.c==c&&t.rival!=mine&&t.w>(mine?95:56)))
      throw new Exception("Moving tome did not retain its owner's rendering");
     var liftPositions=leaves.Select(l=>(l.x,l.y)).ToArray();
     SampleLeaves(.26f,"unfold");
@@ -320,13 +322,13 @@ class TestScreen:GameScreen {
     if(TestScreenName!="field"||bookFocus!=0)throw new Exception("Tome focus remained after dismissal");
    }
   }
-  Point(117,65,.05f,true);
-  Point(117,65,.40f);
+  Point(111,61,.05f,true);
+  Point(111,61,.40f);
   if(!pictures.Any(p=>p.asset=="open0"&&p.rival))throw new Exception("Pip’s book should open on tap");
   Point(100,140,.01f,true);
   Point(-1,-1,.5f);
   if(TomePopup()||pages.Count!=4)throw new Exception("Outside tap should dismiss the open tome");
-  Point(359,463,.01f,true);
+  Point(359,463+PlayerDrop,.01f,true);
   Point(41,44,.10f,true);
   Point(41,44,.10f);
   if(counters.Single().x!=18)throw new Exception("Only the most recently tapped deck should show its count");
@@ -335,21 +337,24 @@ class TestScreen:GameScreen {
  }
  void CheckField(){
   Press(-1,-1);
+  if(!labels.Any(t=>t.text=="80 / 80"&&t.y==258+HeroDrop)||
+     !labels.Any(t=>t.text=="80 / 80"&&t.y==112))
+   throw new Exception("Health labels did not follow their wizards");
   if(counters.Count!=0)throw new Exception("Deck counter shown without tapping");
   if(pages.Count!=4||pageRules.Count!=4)throw new Exception("Expected four printed opening hand pages");
   var sorted=pages.OrderBy(p=>p.x).ToArray();
   for(int i=0;i<pages.Count;i++){
    if(i>0&&sorted[i].x>=sorted[i-1].x+sorted[i-1].w)throw new Exception("Expected overlapping hand");
    // The normalized line centres must remain below the title and above the torn edge.
-   if(RuleStart<.68f||RuleStep*pages[i].h<9||RuleStart+2*RuleStep>.91f)
+   if(RuleStart<.65f||RuleStep*pages[i].h<8||RuleStart+2*RuleStep>.91f)
     throw new Exception("Insufficient room for three lines of rules in the opening hand");
   }
   foreach(var t in labels){
-   bool inTomeRow=(t.y>=33&&t.y<91)||(t.y>=490&&t.y<575);
+   bool inTomeRow=(t.y>=36&&t.y<86)||(t.y>=TomeY-44&&t.y<TomeY+44);
    if(Card.Colours.Contains(t.text)||(inTomeRow&&int.TryParse(t.text,out _)))
     throw new Exception("Unexpected permanent field label: "+t.text);
   }
-  foreach(var pile in new[]{(x:359,y:463),(x:41,y:44)}){
+  foreach(var pile in new[]{(x:359,y:463+PlayerDrop),(x:41,y:44)}){
    Press(pile.x,pile.y);
    Press(-1,-1,.1f);
    var shown=counters.Single();
@@ -373,15 +378,15 @@ class TestScreen:GameScreen {
     for(int j=0;j<count;j++){
      int i=direction==1?j:count-j-1;
      var slot=slots[i];
-     Point(slot.x+slot.w/2,710,.22f);
-     if(cardTitles.Last()!=names[i]||pages.Last().w!=132||pages.Last().h!=166||pages.Last().y<591)
+     Point(slot.x+slot.w/2,HandY,.22f);
+     if(cardTitles.Last()!=names[i]||pages.Last().w!=132||pages.Last().h!=166||pages.Last().y<TomeY+64)
       throw new Exception($"Could not browse {names[i]} in a {count}-card hand");
     }
     Point(-1,-1,.25f);
     for(int j=0;j<count;j++){
      int i=direction==1?j:count-j-1;
      var slot=slots[i];
-     float x=slot.x+slot.w/2,y=direction==1?710:slot.y+slot.h*.9f;
+     float x=slot.x+slot.w/2,y=direction==1?HandY:slot.y+slot.h*.9f;
      Point(x,y,.02f);
      Point(x,y,.25f);
      if(pages.Count!=count||pages.Last().w<=slot.w||pages.Count(p=>p.w>slot.w)!=1)
@@ -391,7 +396,7 @@ class TestScreen:GameScreen {
      // Remove the pointer. The selected card must remain visible on top.
      Point(-1,-1,.25f);
      if(pages.Last().w<=slot.w)throw new Exception("Lost selected card on pointer exit");
-     Point(x,710,.02f,true);
+     Point(x,HandY,.02f,true);
      if(TestPreparedIndex!=-1)throw new Exception("Could not unprepare selected page");
      Point(-1,-1,.25f);
     }
@@ -401,18 +406,18 @@ class TestScreen:GameScreen {
  }
  void CheckQuestControls(){
   foreach(int slot in new[]{0,1}){
-   int x=slot==0?313:86,y=slot==0?372:174;
+   int x=slot==0?313:86,y=slot==0?372+HeroDrop:174;
    Point(-1,-1,1);
    var idle=scrolls.Single(s=>s.slot==slot);
-   if(idle.detailed||idle.reveal!=0||Math.Sign(idle.facing)!=(slot==0?1:-1))
+   if(idle.extension!=0||idle.reveal!=0||Math.Sign(idle.facing)!=(slot==0?1:-1))
     throw new Exception("Resting quest should face its own wizard");
    Point(x,y,.01f);
    Point(x,y,.09f);
    var opening=scrolls.Single(s=>s.slot==slot);
    Point(x,y,.35f);
    var hover=scrolls.Single(s=>s.slot==slot);
-   if(opening.reveal<=0||opening.reveal>=1||hover.reveal!=1||hover.detailed||
-      idle.width!=opening.width||idle.width!=hover.width||
+   if(opening.reveal<=0||opening.reveal>=1||hover.reveal!=1||hover.extension!=0||
+      idle.width!=opening.width||idle.width!=hover.width||idle.cx!=hover.cx||idle.cy-hover.cy!=4||
       Math.Abs(opening.facing)>=Math.Abs(idle.facing)||Math.Abs(hover.facing)>=Math.Abs(opening.facing))
     throw new Exception("Quest should unroll and turn toward the viewer without changing width");
    if(scrolls.Single(s=>s.slot!=slot).reveal!=0)throw new Exception("Hover moved the other quest");
@@ -423,32 +428,57 @@ class TestScreen:GameScreen {
   // The scroll overlay must not expose menu actions or allow taps through
   // to a card. Reopening a quest should still have just one action.
   void OpenQuest(bool own){
-   Press(own?313:86,own?372:174,.05f);
-   Press(-1,-1,.10f);
-   if(scrolls.Any(s=>s.detailed))throw new Exception("Detailed quest ink shown too early");
-   Press(-1,-1,.35f);
+   int slot=own?0:1;
+   Press(own?313:86,own?372+HeroDrop:174,.05f);
+   var compact=scrolls.Single(s=>s.slot==slot);
+   bool extending=false,moving=false;
+   var previous=compact;
+   for(int i=0;i<14;i++){
+    Press(-1,-1,.05f);
+    var roll=scrolls.Single(s=>s.slot==slot);
+    if(roll.width<previous.width||Math.Abs(roll.cx-200)>Math.Abs(previous.cx-200)+.01f||
+       roll.extension<previous.extension)
+     throw new Exception("Quest reversed direction while opening");
+    if(scrolls.Single(s=>s.slot!=slot).extension!=0)throw new Exception("Both quests extended");
+    extending|=roll.extension>0&&roll.extension<1;
+    moving|=roll.width>compact.width&&roll.width<300&&Math.Abs(roll.cx-200)>1&&
+            Math.Abs(roll.cx-200)<Math.Abs(compact.cx-200);
+    previous=roll;
+   }
    if(TestScreenName!="quests")throw new Exception("Compact quest did not open");
-   var expanded=scrolls.Single(s=>s.detailed);
-   if(scrolls.Count!=2||scrolls.Select(s=>s.slot).Distinct().Count()!=2||
-      expanded.slot!=(own?0:1)||expanded.width!=362||expanded.reveal!=1||Math.Abs(expanded.facing)>.001f)
-    throw new Exception("Expected one front-facing detailed quest and one compact scroll");
+   var expanded=scrolls.Single(s=>s.slot==slot);
+   if(scrolls.Count!=2||!extending||!moving||expanded.extension!=1||expanded.reveal!=1||Math.Abs(expanded.facing)>.001f)
+    throw new Exception("Quest did not enlarge and unroll facing the camera");
+   // Adjacent objectives are 76 units apart at full width. Centre the full
+   // sheet even as the active objective moves down from row one to row three.
+   float expectedY=340+(TestQuest(slot).step-(Match.Goals.GetLength(1)-1)*.5f)*76;
+   if(Math.Abs(expanded.cx-200)>.01f||Math.Abs(expanded.width-300)>.01f||Math.Abs(expanded.cy-expectedY)>.1f)
+    throw new Exception($"Expected 300-wide quest centred on (200,340), current objective at {expectedY}, got {expanded}");
    if(labels.Any(l=>l.text.Contains("Concede",StringComparison.OrdinalIgnoreCase)))
     throw new Exception("Concede should only be in the menu");
    if(labels.Count(l=>l.text.StartsWith("Abandon"))!=(own?1:0))
     throw new Exception("Unexpected quest action count");
   }
   void ExpectField(bool pending){
+   Press(-1,-1,.12f);
+   if(scrolls.Count(s=>s.extension>0&&s.extension<1)!=1)
+    throw new Exception("Expected one quest rolling back after dismissal");
    Press(-1,-1,.45f);
    if(TestScreenName!="field"||TestAbandon!=pending||TestPreparedIndex!=-1)
     throw new Exception("Quest overlay left the wrong pending move");
-   if(scrolls.Any(s=>s.abandoning!=(pending&&s.slot==0)))throw new Exception("Wrong abandon ink on compact scroll");
+   if(scrolls.Any(s=>s.extension!=0||s.abandoning!=(pending&&s.slot==0)))
+    throw new Exception("Wrong extension or abandon ink on compact scroll");
   }
   OpenQuest(false);
   Press(40,100);
   ExpectField(false);
-  OpenQuest(true);
-  Press(40,100);
-  ExpectField(false);
+  foreach(int step in new[]{0,1,2}){
+   SetPlayerQuestStep(step);
+   OpenQuest(true);
+   Press(40,100);
+   ExpectField(false);
+  }
+  SetPlayerQuestStep(0);
   OpenQuest(true);
   Press(200,598);
   Press(134,625);
@@ -456,13 +486,13 @@ class TestScreen:GameScreen {
   if(TestScreenName!="quests"||!labels.Any(l=>l.text=="Abandon quest"))throw new Exception("Keep should cancel abandon");
   Press(40,100);
   ExpectField(false);
-  Press(75,710);
+  Press(75,HandY);
   if(TestPreparedIndex!=0)throw new Exception("Failed to prepare before quest change");
   OpenQuest(true);
   Press(200,598);
   Press(263,625);
   ExpectField(true);
-  Press(313,372);
+  Press(313,372+HeroDrop);
   Press(200,598,.45f);
   ExpectField(false);
   Console.WriteLine("Compact quest inspection, dismissal and abandon controls passed.");
@@ -473,14 +503,14 @@ class TestScreen:GameScreen {
   if(pictures.Count(p=>p.asset=="slip")!=engravings.Count(t=>t.count>0))
    throw new Exception("Only learned tomes should have paper title slips");
   foreach(bool mine in new[]{true,false})for(int c=0;c<3;c++){
-   int x=mine?86+114*c:117+83*c,y=mine?530:65;
+   int x=mine?80+120*c:111+89*c,y=mine?TomeY:61;
    var cover=engravings.Single(t=>t.cx==x&&t.cy==y&&t.c==c);
    if(cover.rival==mine)throw new Exception("Resting cover uses wrong side");
-   if(mine&&(cover.w!=86||cover.h!=79))throw new Exception("Incorrect player tome dimensions");
+   if(cover.w!=(mine?95:56)||cover.h!=(mine?87:50))throw new Exception("Incorrect tome dimensions");
    if(cover.count!=Learned(mine,c)||empty&&cover.count!=0)
     throw new Exception($"Incorrect learned count on {(mine?"player":"Pip")} tome {c}");
-   int topY=mine?568:86;
-   var text=labels.Where(t=>Math.Abs(t.cx-x)<(mine?52:40)&&t.y>=topY&&t.y<(mine?591:104))
+   int topY=mine?TomeY+41:85;
+   var text=labels.Where(t=>Math.Abs(t.cx-x)<(mine?52:40)&&t.y>=topY&&t.y<(mine?TomeY+64:103))
                   .OrderBy(t=>t.cx).Select(t=>t.text);
    if(!text.SequenceEqual(ExpectedSlip(mine,c)))
     throw new Exception($"Unexpected {(mine?"player":"Pip")} tome {c} title or modifier: {string.Join(", ",text)}");
@@ -505,9 +535,9 @@ class TestScreen:GameScreen {
  void CheckRecapTiming(){
   foreach(bool skip in new[]{false,true}){
    SetUpCastChoice();
-   Press(86,530);
+   Press(80,TomeY);
    Press(200,610,.45f);
-   Press(200,790);
+   Press(200,CastY);
    Press(-1,-1,2.25f);
    Press(11,180,.25f);
    if(TestScreenName!="result")throw new Exception("Recap did not ignore an immediate tap");
@@ -569,24 +599,26 @@ class TestScreen:GameScreen {
    }
    DealOne(card);
    Point(-1,-1,.3f);VerifyFace();
-   Point(200,680,.3f);VerifyFace();
-   Press(200,680);
+   Point(200,680+PlayerDrop,.3f);VerifyFace();
+   Press(200,680+PlayerDrop);
    Point(-1,-1,.3f);VerifyFace();
    if(TestMove.into!=card.FirstColour||ReadyToCast)throw new Exception("Invalid initial tome choice");
    for(int i=0;i<3;i++){
     bool allowed=mask==0||(mask&(1<<i))!=0;
     if(card.CanLearn(i)!=allowed||TestCanPrepare(i)!=allowed)throw new Exception($"Wrong legal tome for mask {mask}");
-    int x=86+114*i,previous=TestMove.into;
-    Grab(200,680);DragTo(x,530);
-    if(!Drop(x,530))throw new Exception("Drag not consumed");
+    int x=80+120*i,previous=TestMove.into;
+    Grab(200,680+PlayerDrop);DragTo(x,TomeY);
+    if(!Drop(x,TomeY))throw new Exception("Drag not consumed");
     Point(-1,-1,.3f);VerifyFace();
     if(TestMove.into!=(allowed?i:previous)||ReadyToCast)throw new Exception("Drop ignored bookmark eligibility");
    }
    if(mask==0||mask==7||mask==5){
     int initial=TestMove.into;
+    Press(300,764+PlayerDrop-5);
+    if(TestMove.into!=initial)throw new Exception("Colour switch intercepted a tap above the button");
     for(int i=0;i<(mask==5?2:3);i++){
      int expected=card.NextColour(TestMove.into);
-     Press(300,790);Point(-1,-1,.3f);VerifyFace();
+     Press(300,CastY);Point(-1,-1,.3f);VerifyFace();
      if(TestMove.into!=expected||ReadyToCast)throw new Exception("Colour switch changed the wrong profile");
     }
     if(TestMove.into!=initial)throw new Exception("Colour switch failed to wrap");
@@ -604,7 +636,7 @@ class TestScreen:GameScreen {
    SetUpCastChoice();
    Point(-1,-1,.5f);
    var rest=cardTitles.Zip(pages).ToDictionary(item=>item.First,item=>item.Second);
-   Point(75,710,.1f,true);
+   Point(75,HandY,.1f,true);
    Point(-1,-1,.4f);
    RequireNoAttack();
    if(Learned(true,0)!=2||labels.Any(l=>l.text=="Cast"))
@@ -613,12 +645,12 @@ class TestScreen:GameScreen {
     if(name!=TestHandPage.card.name&&rest[name]!=position)
      throw new Exception("Preparing a card shifted "+name);
    }
-   Press(200,790);
+   Press(200,CastY);
    if(TestScreenName!="field")throw new Exception("Cast tap advanced before choosing a tome");
    RequireNoAttack();
   }
   void Open(int colour){
-   Press(86+114*colour,530);
+   Press(80+120*colour,TomeY);
    Press(-1,-1,.45f);
    if(TestScreenName!="book")throw new Exception("Tome did not open for cast choice");
    RequireNoAttack();
@@ -630,7 +662,7 @@ class TestScreen:GameScreen {
       TestMove.cast!=choice||!ReadyToCast||TestTurn!=1||!labels.Any(l=>l.text=="Cast"))
     throw new Exception("Explicit cast choice did not preserve the queued page");
    var queued=TestHandPage;
-   Press(200,790);
+   Press(200,CastY);
    if(TestScreenName!="clash"||TestTurn!=2||TestDamage!=damage||Learned(true,0)!=3||
       !TestLearned(queued)||TestRedTop!=(choice??queued))
     throw new Exception("Learning and chosen attack did not resolve together");
@@ -667,7 +699,7 @@ class TestScreen:GameScreen {
   Open(0);
   Press(110,340);
   foreach(int c in new[]{2,1,0}){
-   Press(86+114*c,530,.45f);
+   Press(80+120*c,TomeY,.45f);
    Press(200,610,.45f);
    Press(-1,-1,.45f);
    RequireAttackSocket(c);
@@ -685,11 +717,11 @@ class TestScreen:GameScreen {
    Open(power?2:0);
    if(power)Press(200,610);else Press(110,340);
    if(!ReadyToCast)throw new Exception("Should be ready before changing the page");
-   Press(164,710);
+   Press(164,HandY);
    Press(-1,-1,.3f);
    if(TestPreparedIndex!=1||TestMove.colour!=-1||TestMove.cast!=null||ReadyToCast||
       labels.Any(l=>l.text=="Cast"))throw new Exception("Revising learn retained an earlier attack");
-   Press(200,790);
+   Press(200,CastY);
    if(TestTurn!=1||TestScreenName!="field")throw new Exception("Stale attack committed");
   }
   Console.WriteLine("Learning alone, stable fan, explicit casts, cross-colour power and attack reset passed.");
@@ -700,10 +732,10 @@ class TestScreen:GameScreen {
   foreach(int opponent in new[]{1,2,0}){
    SetUpCastChoice();
    QueueOpponentSpell(opponent);
-   Press(75,710);
-   Press(86,530);
+   Press(75,HandY);
+   Press(80,TomeY);
    Press(110,340,.45f);
-   Press(200,790);
+   Press(200,CastY);
    float start=clock;
    void At(float age){
     Press(-1,-1,start+age-clock);
@@ -724,7 +756,7 @@ class TestScreen:GameScreen {
    }
    if(wizards.Any(w=>w.charge<=0))throw new Exception("No visible charge before release");
    At(.81f);
-   if(beams.Count!=2||!beams.Any(b=>b.colour==0&&b.x==137&&b.y==333)||
+   if(beams.Count!=2||!beams.Any(b=>b.colour==0&&b.x==137&&b.y==333+HeroDrop)||
       !beams.Any(b=>b.colour==opponent&&b.x==245&&b.y==251))
     throw new Exception("Beams did not launch from both wand tips");
    var red=beams.Single(b=>b.x==137);
@@ -743,6 +775,10 @@ class TestScreen:GameScreen {
    if(opponent!=0&&!beams.Any(b=>b.colour==(opponent==1?0:2)&&
        (opponent==1?b.endX>centre+5:b.endX<centre-5)))throw new Exception("Winning beam did not push through");
    At(1.59f);
+   At(1.63f);
+   if((opponent!=1&&!beams.Any(b=>b.x==245&&b.endX==109&&b.endY==376+HeroDrop))||
+      (opponent!=2&&!beams.Any(b=>b.x==137&&b.endX==290&&b.endY==225)))
+    throw new Exception("Beam impact missed its wizard");
    At(1.74f);
    foreach(var w in wizards){
     bool struck=opponent==0||w.hero==(opponent==2);
@@ -762,9 +798,9 @@ class TestScreen:GameScreen {
   foreach(int rivalPower in new[]{10,20,30}){
    SetUpCastChoice();
    SetRivalPowerStat(rivalPower);
-   Press(86,530);
+   Press(80,TomeY);
    Press(200,610,.45f); // Red against green, both power-only.
-   Press(200,790);
+   Press(200,CastY);
    Press(-1,-1,1.10f); // Same contact frame, before the winning push.
    var red=beams.Single(b=>b.colour==0);
    var green=beams.Single(b=>b.colour==1);
@@ -796,18 +832,18 @@ class TestScreen:GameScreen {
     throw new Exception("Frostfire displayed the wrong rule");
   }
   SetUpCastChoice();
-  Point(164,710,.35f);
+  Point(164,HandY,.35f);
   VerifyBolt(false);
-  Grab(164,710);
+  Grab(164,HandY);
   foreach(var c in new[]{0,1,2}){
-   int x=86+c*114;
-   DragTo(x,530);
-   Point(x,530,.015f);
-   Point(x,530,.10f);
+   int x=80+c*120;
+   DragTo(x,TomeY);
+   Point(x,TomeY,.015f);
+   Point(x,TomeY,.10f);
    var mid=infusions.Single(v=>v.art==bolt.art);
    if(c!=1&&(mid.element!=c||mid.strength<=0||mid.strength>=1))
     throw new Exception("Frostfire did not gradually infuse at a matching tome");
-   Point(x,530,.16f);
+   Point(x,TomeY,.16f);
    VerifyBolt(c==2);
    foreach(var effect in infusions){
     if(effect.art==bolt.art&&c!=1){
@@ -815,7 +851,7 @@ class TestScreen:GameScreen {
     }else if(effect.element!=-1&&effect.strength>0)throw new Exception("Unrelated page or invalid tome infused");
    }
   }
-  Drop(314,530);
+  Drop(320,TomeY);
   Point(-1,-1,.35f);
   VerifyBolt(true);
   if(TestMove.into!=2||ReadyToCast||infusions.Any(v=>v.element!=-1&&v.strength>0))
@@ -837,43 +873,43 @@ class TestScreen:GameScreen {
   }
   SetUpCastChoice();
   Point(-1,-1,.3f);
-  Drag(86,530,314,530,false);  // No board-originated drag.
-  Drag(75,710,78,713,false);   // Under six pixels stays a tap.
-  Drag(75,710,200,530,true);   // Fireball cannot be learned in green.
-  Drag(75,710,210,300,true);   // Dropped on empty ground.
+  Drag(80,TomeY,320,TomeY,false);  // No board-originated drag.
+  Drag(75,HandY,78,713+PlayerDrop,false);   // Under six pixels stays a tap.
+  Drag(75,HandY,200,TomeY,true);   // Fireball cannot be learned in green.
+  Drag(75,HandY,210,300,true);   // Dropped on empty ground.
   var resting=pages.ToArray();
-  Grab(75,710);
-  DragTo(86,530);
-  Point(86,530,.08f);
-  if(pages.Count!=4||pages.Last().w!=132||pages.Last().y>=530)
+  Grab(75,HandY);
+  DragTo(80,TomeY);
+  Point(80,TomeY,.08f);
+  if(pages.Count!=4||pages.Last().w!=132||pages.Last().y>=TomeY)
    throw new Exception("Dragging should move a single enlarged page");
-  if(!Drop(200,530))throw new Exception("Release outside the matching tome should consume the drag");
+  if(!Drop(200,TomeY))throw new Exception("Release outside the matching tome should consume the drag");
   Point(-1,-1,.09f);
-  if(pages.Count!=4||pages.Last().y<=530||pages.Last().y>=resting[0].y)
+  if(pages.Count!=4||pages.Last().y<=TomeY||pages.Last().y>=resting[0].y)
    throw new Exception("Invalid drop did not animate back to the hand");
   Point(-1,-1,.2f);
   if(!pages.SequenceEqual(resting)||TestPreparedIndex!=-1)throw new Exception("Invalid drop left a page displaced");
-  Grab(75,710);
-  DragTo(86,530);
+  Grab(75,HandY);
+  DragTo(80,TomeY);
   CancelDrag();
-  if(Drop(86,530)||TestPreparedIndex!=-1||TestMove.colour!=-1||ReadyToCast)
+  if(Drop(80,TomeY)||TestPreparedIndex!=-1||TestMove.colour!=-1||ReadyToCast)
    throw new Exception("Cancelled or invalid drag changed the move");
-  Drag(75,710,86,530,true);
+  Drag(75,HandY,80,TomeY,true);
   QueueOnly(0,0);
-  Drag(164,710,314,530,true); // Frostfire Bolt can be learned in either tome.
+  Drag(164,HandY,320,TomeY,true); // Frostfire Bolt can be learned in either tome.
   QueueOnly(1,2);
-  Drag(164,710,86,530,true);
+  Drag(164,HandY,80,TomeY,true);
   QueueOnly(1,0);
-  Press(314,530);
+  Press(320,TomeY);
   Press(200,610,.4f);
   if(!ReadyToCast)throw new Exception("Missing explicit power choice after dragging");
-  Drag(75,710,200,530,true);
-  Drag(75,710,200,790,true); // Dragging over Cast cannot commit a turn.
-  Drag(86,530,200,790,false);
+  Drag(75,HandY,200,TomeY,true);
+  Drag(75,HandY,200,CastY,true); // Dragging over Cast cannot commit a turn.
+  Drag(80,TomeY,200,CastY,false);
   if(TestPreparedIndex!=1||TestMove.into!=0||TestMove.colour!=2||TestMove.cast!=null||
      !ReadyToCast||TestTurn!=1||TestScreenName!="field")
    throw new Exception("Invalid drop erased or committed prior attack");
-  Drag(75,710,86,530,true);
+  Drag(75,HandY,80,TomeY,true);
   QueueOnly(0,0);
   Console.WriteLine("Tap threshold, cancelled and invalid drags, dual-colour drops and attack safety passed.");
  }
@@ -884,8 +920,8 @@ class TestScreen:GameScreen {
    if(!labels.Any(l=>l.text==caption))throw new Exception("Missing menu caption: "+caption);
   }
   SetUpCastChoice();
-  Press(75,710);
-  Press(314,530);
+  Press(75,HandY);
+  Press(320,TomeY);
   Press(200,610,.4f);
   void Unchanged(){
    if(TestTurn!=1||TestMove.prepare!=TestHandPage||TestMove.colour!=2||
@@ -913,7 +949,7 @@ class TestScreen:GameScreen {
   TapExpect(273,554,"Cast");
   Unchanged();
   TapExpect(355,43,"Resume");
-  TapExpect(75,710,"Cast"); // Dismissing over the queued page cannot toggle it.
+  TapExpect(75,HandY,"Cast"); // Dismissing over the queued page cannot toggle it.
   Unchanged();
   TapExpect(355,43,"Resume");
   TapExpect(200,502,"Concede?");
@@ -946,10 +982,10 @@ class TestScreen:GameScreen {
   CheckQuestControls();
   for(int i=0;i<100&&!Finished;i++){
    CheckEngravings(i==0);
-   Press(75,712);
+   Press(75,712+PlayerDrop);
    if(i==0&&TestPreparedIndex!=0)throw new Exception("No pending spell for engraving test");
    CheckEngravings(i==0);
-   Press(314,530);Press(200,610,.4f);Press(200,790);Press(-1,-1);Press(-1,-1);
+   Press(320,TomeY);Press(200,610,.4f);Press(200,CastY);Press(-1,-1);Press(-1,-1);
    CheckLog();
    if(!Finished)Press(201,777,.01f);
   }
@@ -962,7 +998,7 @@ class TestScreen:GameScreen {
   CheckEngravings(true);
   PopulateTestTomes();
   CheckEngravings();
-  Press(75,710);
+  Press(75,HandY);
   CheckEngravings();
   Console.WriteLine("Learned spell counts, signed top spell slips, pending exclusion, log and rematch passed.");
   Console.WriteLine("Create, deck swap, and duel via screen controls passed.");
@@ -1021,6 +1057,7 @@ namespace Tome {
   protected int TestPreparedIndex=>me.hand.IndexOf(play.prepare);
   protected string TestScreenName=>page;
   protected bool TestAbandon=>play.abandon;
+  protected void SetPlayerQuestStep(int step)=>me.step=step;
   protected (int quest,int step) TestQuest(int slot){
    var owner=slot==0?me:pip;
    return (owner.Quest,owner.step);

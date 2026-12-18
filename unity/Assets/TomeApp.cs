@@ -48,6 +48,7 @@ public sealed class TomeApp : MonoBehaviour {
   Application.Quit();
  }
  System.Collections.IEnumerator Smoke(){
+  ui.checkPointer=new Vector2(-1,-1);
   yield return new WaitForSeconds(.45f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../home.png");
   yield return new WaitForSeconds(.3f);
@@ -59,7 +60,7 @@ public sealed class TomeApp : MonoBehaviour {
   yield return new WaitForSeconds(.4f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../field.png");
   yield return new WaitForSeconds(.4f);
-  ui.testTap=new Vector2(313,372);
+  ui.testTap=new Vector2(313,372+GameScreen.HeroDrop);
   yield return new WaitForSeconds(.5f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../quest.png");
   yield return new WaitForSeconds(.2f);
@@ -73,7 +74,7 @@ public sealed class TomeApp : MonoBehaviour {
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../ready.png");
     yield return new WaitForSeconds(.2f);
    }
-   ui.testTap=new Vector2(295,530);
+   ui.testTap=new Vector2(295,530+GameScreen.PlayerDrop);
    if(i==0){
     yield return new WaitForSeconds(.22f);
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../lifting.png");
@@ -82,7 +83,7 @@ public sealed class TomeApp : MonoBehaviour {
    if(i==0){yield return new WaitForSeconds(.25f); ScreenCapture.CaptureScreenshot(Application.dataPath+"/../tome.png");yield return new WaitForSeconds(.2f);}
    ui.testTap=new Vector2(200,610);
    yield return new WaitForSeconds(.1f);
-   ui.testTap=new Vector2(201,777);
+   ui.testTap=new Vector2(201,807);
    if(i==0){
     yield return new WaitForSeconds(.5f);
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../charge.png");
@@ -94,7 +95,8 @@ public sealed class TomeApp : MonoBehaviour {
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../result.png");
     yield return new WaitForSeconds(.3f);
    }else yield return new WaitForSeconds(2.5f);
-   if(!ui.Finished)ui.testTap=new Vector2(201,777);
+   if(!ui.Finished&&i==0)yield return new WaitForSeconds(2.3f);
+   else if(!ui.Finished)ui.testTap=new Vector2(201,807);
    yield return new WaitForSeconds(.2f);
    if(i==2){ScreenCapture.CaptureScreenshot(Application.dataPath+"/../learned.png");yield return new WaitForSeconds(.15f);}
   }
@@ -117,9 +119,17 @@ public sealed class TomeApp : MonoBehaviour {
   ui.testTap=new Vector2(200,752);
   yield return new WaitForSeconds(.6f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../board.png");
+  if(Environment.GetCommandLineArgs().Contains("-barCheck")){
+   yield return new WaitForSeconds(.3f);
+   ui.altBars=true;
+   yield return new WaitForSeconds(.5f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../alternate.png");
+   yield return new WaitForSeconds(.25f);
+   ui.altBars=false;
+  }
   if(Environment.GetCommandLineArgs().Contains("-paperCheck")){
    yield return new WaitForSeconds(.3f);
-   ui.checkPointer=new Vector2(313,372);
+   ui.checkPointer=new Vector2(313,372+GameScreen.HeroDrop);
    yield return new WaitForSeconds(.45f);
    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../unroll.png");
    yield return new WaitForSeconds(.2f);
@@ -127,6 +137,15 @@ public sealed class TomeApp : MonoBehaviour {
    yield return new WaitForSeconds(.5f);
    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../detailed.png");
    yield return new WaitForSeconds(.2f);
+   int oldStep=ui.QuestSample(1);
+   try{
+    for(int step=1;step<=2;step++){
+     ui.QuestSample(step);
+     yield return new WaitForSeconds(.25f);
+     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../step-"+step+".png");
+     yield return new WaitForSeconds(.18f);
+    }
+   }finally{ui.QuestSample(oldStep);}
    ui.checkPointer=new Vector2(-1,-1);
    ui.testTap=new Vector2(40,100);
    yield return new WaitForSeconds(.4f);
@@ -147,7 +166,7 @@ public sealed class TomeApp : MonoBehaviour {
    ui.checkBookmarks=false;
   }
   if(Environment.GetCommandLineArgs().Contains("-greenCheck")){
-   foreach(int y in new[]{65,530}){
+   foreach(int y in new[]{61,530+GameScreen.PlayerDrop}){
    yield return new WaitForSeconds(.35f);
    ui.testTap=new Vector2(200,y);
    yield return new WaitUntil(()=>ui.testTap.x<0);
@@ -278,9 +297,9 @@ public sealed class TomeApp : MonoBehaviour {
      if(card!=null){
       RenderTexture.active=page;
       GL.LoadPixelMatrix(0,288,0,416);
-      ParchmentInk.Print(headings,card.name,24,162,207,27,new Color32(85,30,13,255),true);
-      ParchmentInk.PrintLines(body,rules,24,416*(1-RuleStart),201,27,416*RuleStep,
-                               new Color32(39,19,12,255),true);
+      ParchmentInk.Print(headings,card.name,24,162,235,25,new Color32(85,30,13,255),true);
+      ParchmentInk.Paragraph(body,rules,25,416*(1-RuleStart),236,21,416*RuleStep,
+                              new Color32(39,19,12,255));
       ForBadges(card,(u,v,width,height,tone,value)=>{
        string label=value<0?value.ToString():"+"+value;
        ParchmentInk.Print(serif,label,(u+width*.5f)*288,(1-v-height*.5f)*416,
@@ -365,10 +384,10 @@ public sealed class TomeApp : MonoBehaviour {
   }
   QuestScrollView scrolls;
   protected override void ScrollPaper(int slot,float cx,float cy,float width,float reveal,float facing,
-                                     int quest,int step,bool abandoning,bool detailed){
+                                     int quest,int step,bool abandoning,float extension){
    if(Event.current.type!=EventType.Repaint)return;
    if(scrolls==null)scrolls=new QuestScrollView(images["equipment"],headings,body);
-   scrolls.Draw(slot,cx,cy,width,reveal,facing,quest,step,abandoning,detailed);
+   scrolls.Draw(slot,cx,cy,width,reveal,facing,quest,step,abandoning,extension);
   }
   Font serif,body,headings;
   const string Key="library-v1";
@@ -484,7 +503,51 @@ public sealed class TomeApp : MonoBehaviour {
    }
    return rivalSpread;
   }
+  public bool altBars;
+  readonly Material vitality=new Material(Resources.Load<Shader>("Design/Vitality"));
+  readonly Material relic=new Material(Resources.Load<Shader>("Design/Relic"));
+  readonly Material seals=new Material(Resources.Load<Shader>("Design/Seals"));
+  readonly RenderTexture[] meters=new RenderTexture[2],insignia=new RenderTexture[3];
+  readonly (int hp,int trail,bool alt)[] barStates=new (int,int,bool)[2];
+  static RenderTexture HudTexture(int w,int h)=>new RenderTexture(w,h,0,RenderTextureFormat.ARGB32){
+   useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear,wrapMode=TextureWrapMode.Clamp
+  };
+  protected override void LifeBar(bool own,float x,float y,int health,int trail){
+   if(Event.current.type!=EventType.Repaint)return;
+   int slot=own?0:1;
+   if(!meters[slot])meters[slot]=HudTexture(680,208);
+   var bar=meters[slot];
+   var state=(health,trail,altBars);
+   if(!bar.IsCreated()||barStates[slot]!=state){
+    var mat=altBars?vitality:relic;
+    mat.SetFloat("_Rival",slot);
+    mat.SetFloat("_Life",Mathf.Clamp01(health/80f));
+    mat.SetFloat("_Lag",Mathf.Clamp01(trail/80f));
+    var prev=RenderTexture.active;
+    Graphics.Blit(Texture2D.whiteTexture,bar,mat);
+    RenderTexture.active=prev;
+    barStates[slot]=state;
+   }
+   GUI.DrawTexture(new Rect(x,y,170,52),bar);
+  }
+  Texture Seal(int slot){
+   if(!insignia[slot])insignia[slot]=HudTexture(144,144);
+   var emblem=insignia[slot];
+   if(!emblem.IsCreated()){
+    seals.SetFloat("_Rival",slot==1?1:0);
+    seals.SetFloat("_Sign",slot==2?1:0);
+    var prev=RenderTexture.active;
+    Graphics.Blit(Texture2D.whiteTexture,emblem,seals);
+    RenderTexture.active=prev;
+   }
+   return emblem;
+  }
   protected override void Picture(string asset,float x,float y,float w,float h){
+   if(asset=="heart0"||asset=="heart1"||asset=="shield0"||asset=="shield1"){
+    if(Event.current.type==EventType.Repaint)
+     GUI.DrawTexture(new Rect(x,y,w,h),Seal(asset=="heart0"?0:asset=="heart1"?1:2));
+    return;
+   }
    if(asset=="plainPage"){SpellPage(null,0,0,x,y,w,h);return;}
    Rect r=new Rect(x,y,w,h);
    if(atlas.TryGetValue(asset,out var piece)){
@@ -515,31 +578,37 @@ public sealed class TomeApp : MonoBehaviour {
   }
   readonly Material focusMaterial=new Material(Resources.Load<Shader>("Design/Focus"));
   RenderTexture background,soft,intermediate;
+  float nextFocusSample;
   static RenderTexture FocusTarget(int w,int h)=>new RenderTexture(w,h,0,RenderTextureFormat.ARGB32){
    wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear
   };
   protected override void BookFocus(float amount){
    if(Event.current.type!=EventType.Repaint||amount<.01f)return;
-   if(!background||background.width!=Screen.width||background.height!=Screen.height){
+   bool resized=!background||background.width!=Screen.width||background.height!=Screen.height;
+   if(resized){
     if(background)UnityEngine.Object.Destroy(background);
     background=FocusTarget(Screen.width,Screen.height);
    }
    if(!soft){soft=FocusTarget(400,867);intermediate=FocusTarget(400,867);}
-   var previous=RenderTexture.active;
-   var matrix=GUI.matrix;
-   // Only the board has been painted at this point. Keep all cover art,
-   // lettering and particles in the foreground outside the focus pass.
-   ScreenCapture.CaptureScreenshotIntoRenderTexture(background);
-   float scale=matrix.m00;
-   float u=matrix.m03/Screen.width,v=(matrix.m13-Inset*scale)/Screen.height;
-   Vector2 area=new Vector2(400*scale/Screen.width,CanvasHeight*scale/Screen.height);
-   // A backbuffer copy uses the graphics API's native UV origin.
-   if(SystemInfo.graphicsUVStartsAtTop)
-    Graphics.Blit(background,soft,new Vector2(area.x,-area.y),new Vector2(u,v+area.y));
-   else Graphics.Blit(background,soft,area,new Vector2(u,1-v-area.y));
-   Graphics.Blit(soft,intermediate,focusMaterial,0);
-   Graphics.Blit(intermediate,soft,focusMaterial,1);
-   RenderTexture.active=previous;
+   // Retain the last softened frame for a second repaint at 60 Hz.
+   if(resized||Time.unscaledTime>=nextFocusSample||!soft.IsCreated()){
+    nextFocusSample=Time.unscaledTime+.032f;
+    var previous=RenderTexture.active;
+    var matrix=GUI.matrix;
+    // Only the board has been painted at this point. Keep all cover art,
+    // lettering and particles in the foreground outside the focus pass.
+    ScreenCapture.CaptureScreenshotIntoRenderTexture(background);
+    float scale=matrix.m00;
+    float u=matrix.m03/Screen.width,v=(matrix.m13-Inset*scale)/Screen.height;
+    Vector2 area=new Vector2(400*scale/Screen.width,CanvasHeight*scale/Screen.height);
+    // A backbuffer copy uses the graphics API's native UV origin.
+    if(SystemInfo.graphicsUVStartsAtTop)
+     Graphics.Blit(background,soft,new Vector2(area.x,-area.y),new Vector2(u,v+area.y));
+    else Graphics.Blit(background,soft,area,new Vector2(u,1-v-area.y));
+    Graphics.Blit(soft,intermediate,focusMaterial,0);
+    Graphics.Blit(intermediate,soft,focusMaterial,1);
+    RenderTexture.active=previous;
+   }
    var old=GUI.color;
    GUI.color=new Color(1,1,1,amount);
    GUI.DrawTexture(new Rect(0,-Inset,400,CanvasHeight),soft);

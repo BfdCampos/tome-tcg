@@ -60,10 +60,10 @@ public abstract partial class GameScreen {
    Flare(x,y,10*(float)Math.Sqrt(brightness));
   }
   Ray(heroWidth,us,hx,hy,290,225,game.result);
-  Ray(enemyWidth,them,px,py,109,376,-game.result);
+  Ray(enemyWidth,them,px,py,109,HeroTargetY,-game.result);
   if(age<CollideAt||push>.82f)return;
   float cx=meetX+((game.result>0?290:game.result<0?109:meetX)-meetX)*push;
-  float cy=meetY+((game.result>0?225:game.result<0?376:meetY)-meetY)*push;
+  float cy=meetY+((game.result>0?225:game.result<0?HeroTargetY:meetY)-meetY)*push;
   float magnitude=(heroWidth+enemyWidth)*.5f;
   float scale=(1-push)*(.72f+.23f*magnitude)*(.85f+.38f*pressure);
   Flare(cx,cy,scale*(26+Wave(age*72)*3));

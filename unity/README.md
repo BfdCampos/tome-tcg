@@ -14,7 +14,9 @@ Choose **Duel Pip**, pick a quest and mark any starting pages to replace. Each t
 
 Hover over either side’s tomes to open a preview. The board softens behind the book and returns to focus when it closes. Tap a draw pile to briefly show its page count.
 
-Hover over a quest scroll to unroll it. Tap for all three objectives and rewards. **Abandon quest** requires confirmation and uses your learning action. Reopen the scroll and choose **Keep quest** to undo before casting. Tap outside to dismiss.
+Hover over either quest scroll to turn it towards you and reveal the current objective and reward. Tap to bring it to the centre. The parchment grows as the rollers unwind, revealing all three objectives with completed tasks crossed out. Tap outside to roll it back up.
+
+On your own scroll, **Abandon quest** requires confirmation and uses your learning action. Reopen the scroll and choose **Keep quest** to undo before casting.
 
 The top-right menu offers **How to play**, **Mute** and **Concede** with confirmation. Tap outside to resume.
 
@@ -50,7 +52,10 @@ Run `.\Tome.exe -tomeTest` from the build folder for an automated duel. Use `.\T
 | `-greenCheck` | Leaves as both green tomes open |
 | `-bookmarkCheck` | Bookmark combinations and potency badges |
 | `-paperCheck` | Quest scrolls and elemental effects on dragged pages |
+| `-barCheck` | Compare the default health bars in `board.png` with the alternate design in `alternate.png` |
 
 ## Scope
 
-This is a solo prototype. No server, store, campaign or mobile packages are included. The current wizard appearances are authored sets. The playmat, meadow, artwork and fonts live in Assets/Resources/Design. Almendra and Crimson Text are bundled under their respective SIL Open Font Licenses. The rules use seeded random filtering and select the strongest opposing active spell for the Deep Study reward.
+This is a solo prototype. No server, store, campaign or mobile packages are included. The current wizard appearances are authored sets. The rules use seeded random filtering and select the strongest opposing active spell for the Deep Study reward.
+
+The painted books, torn pages, scroll rollers and board art live in `Assets/Resources/Design`. The health bars pair a faceted crystal with gold trim and a stitched leather tab. The same folder includes Alegreya SC, Almendra and Crimson Text with their respective SIL Open Font Licenses.

@@ -12,20 +12,21 @@ public abstract partial class GameScreen {
     const float OpenTime = .36f, CloseTime = .25f;
     const int SpineX = 200, SpineY = 334, HalfWidth = 192, HalfHeight = 137;
 
-    static int SlotX(int id) => id < 3 ? 86 + id*114 : 117 + (id-3)*83;
-    static int SlotY(int id) => id < 3 ? 530 : 65;
-    static int CoverWidth(int id) => id < 3 ? 86 : 49;
-    static int CoverHeight(int id) => id < 3 ? 79 : 44;
+    static int SlotX(int id) => id < 3 ? 80 + id*120 : 111 + (id-3)*89;
+    static int SlotY(int id) => id < 3 ? 530 + PlayerDrop : 61;
+    static int CoverWidth(int id) => id < 3 ? 95 : 56;
+    static int CoverHeight(int id) => id < 3 ? 87 : 50;
     static float EaseBook(float value){
         float t = Unit(value);
         return t*t*(3-2*t);
     }
     static int SlipWidth(int id)=>id<3?104:80;
-    static int SlipY(int id)=>id<3?568:86;
+    static int SlipY(int id)=>SlotY(id)+(id<3?41:24);
     static int SlipHeight(int id)=>id<3?23:18;
     bool InsideSlot(int id,float x,float y){
         float dx=Math.Abs(x-SlotX(id));
-        if(dx<CoverWidth(id)*.5f+6&&Math.Abs(y-SlotY(id))<CoverHeight(id)*.5f+5&&y<571)
+        if(dx<CoverWidth(id)*.5f+6&&Math.Abs(y-SlotY(id))<CoverHeight(id)*.5f+5&&
+           (id>=3||y<SlipY(id)+3))
             return true;
         return y>=SlipY(id)&&y<SlipY(id)+SlipHeight(id)&&dx<SlipWidth(id)*.5f&&
                (id<3?me:pip).Top(id%3)!=null;

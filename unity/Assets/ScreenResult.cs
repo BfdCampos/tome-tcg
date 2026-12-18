@@ -10,7 +10,7 @@ public abstract partial class GameScreen {
   BattleScene(false);
   T(25,20,350,64,title,37,RecapInk,true);
   RecapHit(pip,pipBefore,104,178);
-  RecapHit(me,mineBefore,294,364);
+  RecapHit(me,mineBefore,294,364+HeroDrop);
 
   // Go() resets offset to zero. Positive offsets are one-based log pages.
   if(offset==0){
@@ -37,11 +37,11 @@ public abstract partial class GameScreen {
 
  void RecapSpells(){
   void Face(Move move,int x,string owner){
-   T(x-75,463,150,29,owner,18,move==play?PlayerInk:PipInk,true);
-   if(move.cast!=null)Tile(move.cast.card,x-63,497,126,172,false,move.colour);
+   T(x-75,490,150,29,owner,18,move==play?PlayerInk:PipInk,true);
+   if(move.cast!=null)Tile(move.cast.card,x-63,520,122,165,false,move.colour);
    else{
     Picture("shadow",x-70,570,140,85);
-    TiltedTome(move.colour,x,564,102,117,.24f);
+    TiltedTome(move.colour,x,574,102,117,.24f);
     T(x-72,626,144,32,"Power",18,RecapInk,true);
    }
   }
@@ -53,7 +53,7 @@ public abstract partial class GameScreen {
   int first=(offset-1)*5, pages=(game.events.Count+4)/5;
   int count=Math.Min(5,game.events.Count-first);
   for(int i=0;i<count;i++)
-   T(21,472+i*31,358,30,game.events[first+i],16,RecapInk);
+   T(21,493+i*31,358,30,game.events[first+i],16,RecapInk);
   if(pages<=1)return;
   if(offset>1)Button(32,634,120,44,"Previous",()=>offset--);
   T(152,634,96,44,offset+" / "+pages,16,RecapInk);
