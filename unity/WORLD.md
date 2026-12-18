@@ -8,7 +8,7 @@ The Emberkin, Thornkin and Tidekin lived in peace. A wandering wizard carried a 
 
 ## Where the journey begins
 
-The first playable zone is open country belonging to none of the three tribes. Its sunny fields are the setting of the current duel. The player's tribal origin is never stated at the outset. Starting here leaves that question open.
+The first playable zone is open country belonging to none of the three tribes. Its sunny fields appear on the title screen. Duels use a dedicated playmat. The player's tribal origin is never stated at the outset. Starting here leaves that question open.
 
 **Find the missing wizard.** This is the central quest. The player often thinks about the wizard and the example he set. What happened to him, and where is he now?
 
@@ -24,7 +24,7 @@ Earlier references include the [world notes](../docs/analysis/2026-08-22-design-
 
 ## Exploration
 
-Start in the first zone. Each zone is a self-contained 3D space where the player walks between encounters and exits. Exits load another map. A compact illustrated overhead map connects unlocked zones. Story progress opens new locations. Each location supplies its own battle scenery. Keep the silhouettes, page icons and health readable against the backdrop.
+Start in the first zone. Each zone is a self-contained 3D space where the player walks between encounters and exits. Exits load another map. A compact illustrated overhead map connects unlocked zones. Story progress opens new locations. Keep exploration scenery separate from the battle surface. Keep the silhouettes, page icons and health readable against the backdrop.
 
 Specific encounters drop specific items. The player uses them to discover spells. The [earlier economy proposal](../docs/analysis/2026-08-22-design-evolution/07-economy-and-progression.md) suggests recipes, colour runes and reusable types of reagents such as twigs, crystals and feathers. Recipes, costs and the exact opening sequence remain open.
 
