@@ -70,9 +70,8 @@ public abstract partial class GameScreen {
   TiltedTome(colour,cx,cy,w,h,tilt);
  }
  protected virtual void TomeSocket(bool own,float cx,float cy,float w,float h,bool selected){}
- protected virtual void ScrollPaper(float cx,float cy,float width,float height,float tilt){
-  Picture("scroll",cx-width*.5f,cy-height*.5f,width,height);
- }
+ protected virtual void ScrollPaper(int slot,float cx,float cy,float width,float reveal,float facing,
+                                    int quest,int step,bool abandoning,bool detailed){}
  const float LaunchAt=.72f,CollideAt=.90f,PushAt=1.32f,StrikeAt=1.60f;
  static readonly string[] spellEdge={"E12B0A","035642","1246CE"};
  static readonly string[] spellBody={"FF8115","24D780","00BCFF"};
@@ -215,10 +214,10 @@ public abstract partial class GameScreen {
  }
  void Field(){
   DrawBoard();
-  if(play.prepare!=null&&play.prepare.card.alt>=0){
+  if(play.prepare!=null&&play.prepare.card.NextColour(play.into)!=play.into){
    var d=play.prepare.card;
-   int other=play.into==d.alt?d.colour:d.alt;
-   // A second wax button switches a two-colour spell to the other element.
+   int other=d.NextColour(play.into);
+   // Cycle only through the tomes that can learn this page.
    Box(279,766,46,46,"BDDCAB56",23);
    Box(281,768,42,42,tone[other],21);
    Box(283,770,38,16,"28FFFFFF",9);

@@ -3,8 +3,8 @@ Shader "Tome/SpellPage" {
   _MainTex("Illustration",2D)="white"{}
   _Pages("Parchment",2D)="white"{}
   _Region("Page rectangle",Vector)=(0,0,1,1)
-  _Ribbon("Tab centre, half width, element",Vector)=(.8,.07,0,0)
-  _Fan("Fanned hand",Float)=0
+  _Slots("Fixed red, green and blue positions",Vector)=(-1,-1,-1,0)
+  _PaperOnly("Blank sheet",Float)=0
  }
  SubShader {
   Pass {
@@ -14,28 +14,29 @@ Shader "Tome/SpellPage" {
    #pragma fragment frag
    #include "UnityCG.cginc"
    sampler2D _MainTex, _Pages;
-   float4 _Region,_Ribbon;
-   float _Fan;
+   float4 _Region,_Slots;
+   float _PaperOnly;
+   // Sample the original stitched artwork. Each tab keeps its own end shape.
+   fixed4 ribbon(fixed4 page,float2 p,float centre,float source,float element){
+    float delta=(p.x-centre)/.062;
+    float x=abs(delta);
+    float tip=element<.5?.135+.044*x:
+              element<1.5?.178-.053*x:.121+.048*sqrt(saturate(1-x*x));
+    float mask=(1-smoothstep(.94,1.04,x))*(1-smoothstep(tip-.003,tip+.002,p.y));
+    float2 uv=float2((source+delta*32)/1536,1-(150+776*p.y)/1024);
+    fixed4 cloth=tex2D(_Pages,uv);
+    return lerp(page,cloth,mask);
+   }
    fixed4 frag(v2f_img i):SV_Target{
     float2 uv=i.uv;
     float2 p=float2(uv.x,1-uv.y);
     float2 atlasUV=_Region.xy+uv*_Region.zw;
     fixed4 paper=tex2D(_Pages,atlasUV);
-    // Use the original paper silhouette, turned corner and stitched fabric.
-    float centre=lerp(_Ribbon.x,.65,_Fan);
-    float x=abs(p.x-centre)/_Ribbon.y;
-    float tip=_Ribbon.z<.5?.135+.044*x:
-              _Ribbon.z<1.5?.178-.053*x:.121+.048*sqrt(saturate(1-x*x));
-    float tab=(1-smoothstep(.98,1.08,x))*(1-smoothstep(tip,tip+.008,p.y));
-    if(_Fan>.5){
-     // Replace the old ribbon root above the illustration with a clean
-     // section of the torn edge, without moving the folded corner.
-     float old=(1-smoothstep(.082,.088,abs(p.x-_Ribbon.x)))
-               *(1-smoothstep(.875,.88,p.x))*(1-smoothstep(.05,.07,p.y));
-     fixed4 seam=tex2D(_Pages,atlasUV-float2(.24*_Region.z,0));
-     fixed4 fabric=tex2D(_Pages,atlasUV+float2((_Ribbon.x-centre)*_Region.z,0));
-     paper=lerp(lerp(paper,seam,old),fabric,tab);
-    }
+    // Replace the baked-in tab with clean paper from the same torn edge.
+    float erase=smoothstep(.696,.716,p.x)*(1-smoothstep(.876,.887,p.x))*(1-smoothstep(.18,.20,p.y));
+    fixed4 clean=tex2D(_Pages,atlasUV-float2(.235*_Region.z,0));
+    paper=lerp(paper,clean,erase);
+    if(_PaperOnly>.5)return paper;
     float fold=1-smoothstep(.006,.024,p.y-(p.x-.88)*.84);
     float fibres=.007*sin(uv.x*22)+.004*sin(uv.x*46)+.002*sin(uv.x*132);
     float lower=1-smoothstep(.527+fibres,.582+fibres,p.y);
@@ -45,8 +46,10 @@ Shader "Tome/SpellPage" {
     edge*=tex2D(_Pages,atlasUV+float2(0,delta.y)).a;
     float2 artUV=float2(uv.x,1-(p.y-.023)/.57);
     fixed3 art=tex2D(_MainTex,saturate(artUV)).rgb;
-    float paint=lower*edge*(1-max(tab,fold));
-    return fixed4(lerp(paper.rgb,art,paint),paper.a);
+    fixed4 page=fixed4(lerp(paper.rgb,art,lower*edge*(1-fold)),paper.a);
+    page=ribbon(page,p,_Slots.x,413,0);
+    page=ribbon(page,p,_Slots.y,901,1);
+    return ribbon(page,p,_Slots.z,1421,2);
    }
    ENDCG
   }

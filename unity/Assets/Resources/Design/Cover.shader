@@ -4,6 +4,7 @@ Shader "Tome/Cover" {
   _Region("Cover rectangle",Vector)=(0,0,1,1)
   _Digits("Numeral impressions",2D)="white"{}
   _Count("Learned",Float)=-1
+  _Rival("Opponent palette",Float)=0
   _Pitch("Incline",Range(0,1))=1
  }
  SubShader {
@@ -15,7 +16,7 @@ Shader "Tome/Cover" {
    #include "UnityCG.cginc"
    sampler2D _MainTex,_Digits;
    float4 _Region;
-   float _Pitch,_Count;
+   float _Pitch,_Count,_Rival;
    float glyph(float2 p){
     float digit=_Count;
     if(_Count>=10){
@@ -37,7 +38,20 @@ Shader "Tome/Cover" {
     foil+=(lower-upper)*.39;
     return lerp(lerp(leather,fixed3(.13,.04,.012),shadow),foil,middle);
    }
+   fixed4 violet(fixed4 original){
+    // Lift dark leather towards plum. Only parchment and highlights
+    // receive the full lavender wash, keeping each school recognizable.
+    float3 c=original.rgb;
+    float light=dot(c,float3(.28,.56,.16));
+    float3 lavender=lerp(float3(.22,.07,.38),float3(.92,.80,1),light);
+    float neutral=min(c.r,min(c.g,c.b));
+    float amount=.24+.54*smoothstep(.43,.83,neutral);
+    original.rgb=lerp(c,lavender,amount);
+    original.b+=.12*light;
+    return original;
+   }
    fixed4 frag(v2f_img i):SV_Target{
+    if(_Rival>1.5)return violet(tex2D(_MainTex,i.uv));
     float2 p=i.uv;
     float depth=1-.21*_Pitch*p.y;
     p=float2((p.x-.5)/depth+.5,p.y*(1-.21*_Pitch)/depth);
@@ -58,7 +72,7 @@ Shader "Tome/Cover" {
     }
     cover.a*=smoothstep(0,.008,min(p.x,1-p.x));
     cover.rgb*=1+_Pitch*(.16*p.y-.09);
-    return cover;
+    return _Rival>.5?violet(cover):cover;
    }
    ENDCG
   }

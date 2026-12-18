@@ -13,13 +13,19 @@ public abstract partial class GameScreen {
   RecapHit(me,mineBefore,294,364);
 
   // Go() resets offset to zero. Positive offsets are one-based log pages.
-  if(offset==0)RecapSpells();
-  else RecapLog();
-  Button(146,688,108,44,offset==0?"Log":"Close",()=>offset=offset==0?1:0);
+  if(offset==0){
+   RecapSpells();
+   // Allow the impact to settle. The log button below takes priority over a skip.
+   if(!over&&time-started>=.3f)Tap(0,-Inset,400,CanvasHeight,Next);
+  }else RecapLog();
+  Button(146,688,108,44,offset==0?"Log":"Close",()=>{
+   if(offset==0)offset=1;
+   else Go("result"); // Give the recap its full reading time again after closing.
+  });
   if(over){
    Button(48,762,140,54,"Home",()=>Go("home"),false,18);
    Button(212,762,140,54,"Rematch",Start,true,18);
-  }else Button(131,762,138,54,"Next",Next,true,20);
+  }else if(offset==0&&time-started>=2.4f&&!pointerDown&&action==null)Next();
  }
 
  void RecapHit(Mage side,BeforeClash before,int x,int y){

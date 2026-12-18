@@ -8,13 +8,19 @@ Open **Tome.exe** in `%LOCALAPPDATA%\TomeTCG\Game`. Keep the adjacent data and r
 
 Choose **Duel Pip**, pick a quest and mark any starting pages to replace. Each turn you can learn a red spell and still attack with blue.
 
-1. **Learn a page or skip.** Hover over your hand to inspect a page. Tap it to queue it, or drag it onto a matching tome. An invalid drop returns it to your hand. Tap the queued page again to cancel. For a two-colour page, drop it on either matching tome or use **⇄** to switch.
+1. **Learn a page or skip.** Hover to inspect a page. Tap it to queue it and use **⇄** to switch colours, or drag it to a matching tome. Fire, vines or water appear on the page as you hover over a valid target. An invalid drop returns the page to your hand. Tap the queued page again to cancel.
 2. **Choose your attack.** Tap one of your tomes to pin it open. Select the queued page, an older spell or **Power** alone, even from an empty tome. You can skip learning by going straight to a tome. Changing the queued page or its colour clears your attack choice.
-3. **Cast.** Check the lightning bolt above your chosen tome. Tap **Cast** to reveal both moves. Red beats green, green beats blue, and blue beats red. Ties hurt both players. Shields absorb damage before HP. Open **Log** for details or **Next** to continue.
+3. **Cast.** Check the lightning bolt above your chosen tome. Tap **Cast** to reveal both moves. Red beats green, green beats blue, and blue beats red. Ties hurt both players. Shields absorb damage before HP. Each turn recap lasts 2.4 seconds. Tap to skip or open **Log** to pause. Closing the log restarts the timer. The final result stays until you choose **Home** or **Rematch**.
 
-Hover over either side’s tomes to preview them. Tap a stack to see its page count or a scroll to inspect its quest. Abandoning your quest uses your learning action. The top-right menu offers **How to play**, **Mute** and **Concede** with confirmation. Tap outside to resume.
+Hover over either side’s tomes to open a preview. The board softens behind the book and returns to focus when it closes. Tap a draw pile to briefly show its page count.
+
+Hover over a quest scroll to unroll it. Tap for all three objectives and rewards. **Abandon quest** requires confirmation and uses your learning action. Reopen the scroll and choose **Keep quest** to undo before casting. Tap outside to dismiss.
+
+The top-right menu offers **How to play**, **Mute** and **Concede** with confirmation. Tap outside to resume.
 
 **My deck** saves 13 distinct spells. **Card admin** creates or edits spells using the included art and effects. Pip uses the first 13 definitions, so editing those affects both sides. Saves use Unity PlayerPrefs on this computer.
+
+Set zero to three bookmarks per spell. Each bookmark allows that tome and has its own potency and effect. Bookmarks and potency badges stay in red, green, blue order. A colourless page has no bookmarks and uses one grey potency badge and the same effect in any tome.
 
 ## Build from source
 
@@ -33,7 +39,17 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\unity\build.ps1 -OutputName Play
 
 This prints the path to `%LOCALAPPDATA%\TomeTCG\Play\Tome.exe`. Allowed names are `Game` (the default), `Play`, or `Play` followed by digits, such as `Play2`. Builds share the staged Unity project, so run one build at a time. Side-by-side players share local deck and card saves.
 
-The build script stages Unity files under local app data to keep generated Unity files off the WSL share. It imports the original web card art, creates the duel scene and exports a windowed Windows player. Open the staged project in Unity Hub for editor work. Make lasting changes in the source folder. The test project uses .NET 10 and runs without Unity. The Windows player supports `-gallery` to show the opening flow and stop at turn one, and `-tomeTest` for an automated duel in a visible window.
+The build script stages Unity files under local app data to keep generated Unity files off the WSL share. It imports the original web card art, creates the duel scene and exports a windowed Windows player. Open the staged project in Unity Hub for editor work. Make lasting changes in the source folder. The test project uses .NET 10 and runs without Unity.
+
+## Visual checks
+
+Run `.\Tome.exe -tomeTest` from the build folder for an automated duel. Use `.\Tome.exe -gallery` to capture the opening flow through turn one. Add a flag to `-gallery` for extra previews. Screenshots go beside the executable.
+
+| Flag | Preview |
+| --- | --- |
+| `-greenCheck` | Leaves as both green tomes open |
+| `-bookmarkCheck` | Bookmark combinations and potency badges |
+| `-paperCheck` | Quest scrolls and elemental effects on dragged pages |
 
 ## Scope
 

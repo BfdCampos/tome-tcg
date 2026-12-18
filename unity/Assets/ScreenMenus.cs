@@ -139,7 +139,7 @@ public abstract partial class GameScreen {
             float w=53*(1-t*t);
             if(w>1){
                 Rotate(-16*t,px,py);
-                SpellPage("meteor-shower",0,px-w/2,py-w*.67f,w,w*1.34f);
+                SpellPage("meteor-shower",0,1,px-w/2,py-w*.67f,w,w*1.34f);
                 Rotate(16*t,px,py);
             }else{
                 Impact(0,106,y+132,age%2.6f-1.38f,.53f);

@@ -6,6 +6,7 @@ public abstract partial class GameScreen {
     // Slots 0–2 are the player's, 3–5 are Pip's. A separate timeline per
     // slot lets the previous cover settle while the next one lifts.
     readonly float[] coverTravel = new float[6];
+    protected bool rivalBook;
     float lastBookTime, fieldEntry = -1;
     int bookTarget = -1, spread, dismissed = -1;
     const float OpenTime = .36f, CloseTime = .25f;
@@ -93,51 +94,33 @@ public abstract partial class GameScreen {
         float bx=x+4,by=y+(h-badgeH)*.5f;
         TitleSlip(x,y,w,h);
         Box(bx-1,by-1,badgeW+2,badgeH+2,"FFDA89",badgeH*.29f);
-        Box(bx,by,badgeW,badgeH,tone[id%3],badgeH*.25f);
+        Box(bx,by,badgeW,badgeH,top.card.colourless?NeutralTone:tone[id%3],badgeH*.25f);
         T(bx,by,badgeW,badgeH,Plus(game.Value(owner,top)),id<3?12:10,Paper,true);
         T(bx+badgeW+2,y,w-badgeW-10,h,top.card.name,id<3?13:11,"422116",true);
     }
-    void DropRim(int c,float cx,float cy,float w,float h,bool aimed){
-        // Highlight the brass lip itself, leaving the embossed number unobstructed.
-        float pulse=.5f+.5f*Wave(time*5);
+    void DropRim(int c,float cx,float cy,float w,float h){
         for(int side=-1;side<=1;side+=2){
             float x=cx+side*w*.46f, y=cy-h*.54f;
-            float radius=aimed?21+4*pulse:11;
-            Picture("glow",x-radius,y-radius,2*radius,2*radius);
-            Sphere(x,y,aimed?4:2.5f,spellLight[c]);
-            if(!aimed)continue;
-            for(int j=0;j<5;j++){
-                float t=(time*.92f+j*.2f+side*.14f+1)%1;
-                float pointY=cy+h*(.45f-1.16f*t);
-                float pointX=cx+side*(w*(.61f-.085f*t)+2*Wave(t*9+j));
-                float r=Wave(t*3.14159f)*(j%2==0?3.8f:2.5f);
-                Sphere(pointX,pointY,r*2,spellHalo[c]);
-                Fragment(c,pointX,pointY,r,-72+Wave(t*6+j)*24);
-            }
-        }
-        if(aimed){
-            float y=cy-h*.57f;
-            Picture("glow",cx-w*.69f,y-15,w*1.38f,30);
-            float x=cx+w*.45f*Wave(time*3);
-            Box(x-5,y-.8f,10,1.6f,"FFF7C9",1);
-            Box(x-.8f,y-6,1.6f,12,"FFF7C9",1);
+            Picture("glow",x-11,y-11,22,22);
+            Sphere(x,y,2.5f,spellLight[c]);
         }
     }
     void Row(Mage p){
         UpdateBooks();
         bool own=p==me;
+        rivalBook=!own;
         bool dragging=page=="field"&&dragged!=null;
         for(int c=0;c<3;c++){
             int id=c+(own?0:3), cx=SlotX(id),cy=SlotY(id);
             int w=CoverWidth(id),h=CoverHeight(id);
             bool selected=own && play.colour==c;
-            bool pending=own && play.prepare!=null && play.into==c;
+            bool pending=own && play.colour<0 && play.prepare!=null && play.into==c;
             var top=p.Top(c);
-            bool legal=dragging&&own&&(dragged.card.colour==c||dragged.card.alt==c);
+            bool legal=dragging&&own&&dragged.card.CanLearn(c);
             TomeSocket(own,cx,cy,w,h,dragging?legal:selected||pending);
             if(coverTravel[id]<=0){
                 EngravedTome(c,cx,cy,w,h,1,p.books[c].Count);
-                if(legal&&dropTarget!=c)DropRim(c,cx,cy,w,h,false);
+                if(legal&&dropTarget!=c)DropRim(c,cx,cy,w,h);
                 if(top!=null)SpellSlip(p,id,top);
                 string status=c==0&&p.redLock==game.turn?"Locked":
                     top?.seal==game.turn?"Sealed":top?.dampen==game.turn?"Dampened":null;
@@ -149,16 +132,18 @@ public abstract partial class GameScreen {
             }
             if(!dragging&&page=="field"&&InsideSlot(id,tx,ty))action=()=>PinBook(id);
         }
+        rivalBook=false;
     }
 
+    protected virtual void BookFocus(float amount){}
+    void FocusBackground(){
+        float travel=0;
+        foreach(float t in coverTravel)travel=Math.Max(travel,t);
+        if(travel>0)BookFocus(EaseBook(travel/.84f));
+    }
     void HoverBook(){
-        if(dragged!=null){
-            // The floating page is wider than a socket. Composite the active
-            // sparks last so the destination stays visible beneath the cursor.
-            int c=dropTarget;
-            if(c>=0)DropRim(c,SlotX(c),SlotY(c),CoverWidth(c),CoverHeight(c),true);
-            return;
-        }
+        if(dragged!=null)return;
+        FocusBackground();
         for(int id=0;id<6;id++)
             if(id!=bookTarget&&coverTravel[id]>0)DrawMovingBook(id,false);
         if(bookTarget>=0&&coverTravel[bookTarget]>0)DrawMovingBook(bookTarget,false);
@@ -167,7 +152,7 @@ public abstract partial class GameScreen {
         DrawBoard();
         // This layer owns every tap while pinned, including its backdrop.
         action=null;
-        Box(0,-Inset,400,CanvasHeight,"95100919",0);
+        FocusBackground();
         Tap(0,-Inset,400,CanvasHeight,()=>ReturnBook(null,false));
         Tap(SpineX-HalfWidth,SpineY-HalfHeight,HalfWidth*2,HalfHeight*2,null);
         DrawMovingBook(bookTarget,true);
@@ -185,12 +170,11 @@ public abstract partial class GameScreen {
         hinge=(float)Math.Cos(unfold*Math.PI);
     }
     void DrawMovingBook(int id,bool pinned){
+        rivalBook=id>=3;
         float t=coverTravel[id];
         int c=id%3;
         BookPose(id,t,out float spine,out float y,out float w,out float h,out float hinge);
         float left=spine+Math.Min(0,hinge)*w;
-        float width=spine+w-left;
-        if(t>.061f)Picture("shadow",left-width*.21f,y-h*.46f,width*1.42f,h*1.32f);
         if(t>=1){
             Picture("open"+c,spine-w,y-h*.5f,w*2,h);
             BookPages(id,pinned);
@@ -203,7 +187,24 @@ public abstract partial class GameScreen {
                 Picture("leafL"+c,left,y-h*.5f,-w*hinge,h);
             }
         }
-        if(id==bookTarget)UnbindMagic(id,time-liftStart);
+        if(id==bookTarget){
+            float age=time-liftStart;
+            UnbindMagic(id,age);
+            if(rivalBook&&age<.7f){
+                // Small violet glints trail the turning edge, independent of element.
+                for(int i=0;i<8;i++){
+                    float f=Unit((age-.024f*i)/.45f);
+                    float r=Wave(f*3.14159f)*(i%2==0?4:2.5f);
+                    if(r<.2f)continue;
+                    float px=spine+w*hinge+14*Wave(i*4+f*5);
+                    float py=y-h*.40f+18*Wave(i*3.7f)-51*f;
+                    Sphere(px,py,r*2,"58612BBD");
+                    Box(px-r,py-.6f,2*r,1.2f,"F5D6FF");
+                    Box(px-.6f,py-r*1.55f,1.2f,r*3.1f,"F5D6FF");
+                }
+            }
+        }
+        rivalBook=false;
     }
     void BookPages(int id,bool pinned){
         int c=id%3;
@@ -224,7 +225,7 @@ public abstract partial class GameScreen {
             string value=sealedSpell?"Sealed":s.dampen==game.turn?"Dampened":
                 Plus(pending?s.card.Value(c):game.Value(owner,s));
             if(pending)value="Queued  ·  "+value;
-            T(x,344,146,19,value,15,tone[c],true);
+            T(x,344,146,19,value,15,s.card.colourless?NeutralTone:tone[c],true);
             var lines=faceRules[s.card.Skill(c)];
             for(int j=0;j<lines.Length;j++)T(x,366+17*j,146,18,lines[j],14,Ink);
             if(pinned&&owner==me&&!sealedSpell&&!locked)

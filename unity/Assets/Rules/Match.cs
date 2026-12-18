@@ -36,11 +36,16 @@ public partial class Match {
  public Move Think(Mage p,Mage other){
   var m=new Move();
   if(p.hand.Count>0){
-   var options=p.hand.Where(s=>p.Top(s.card.colour)==null).ToList();
+   var options=p.hand.Where(s=>p.Top(s.card.FirstColour)==null).ToList();
    if(options.Count==0)options=p.hand;
    m.prepare=options[Roll(options.Count)];
    var d=m.prepare.card;
-   m.into=d.alt>=0&&Roll(2)==0?d.alt:d.colour;
+   // Preserve seeded decisions for existing one- and two-colour pages.
+   if(d.colourless||d.BookmarkMask==7)m.into=Roll(3);
+   else {
+    int first=d.FirstColour,next=d.NextColour(first);
+    m.into=next!=first&&Roll(2)==0?next:first;
+   }
   }
   int high=int.MinValue;
   for(int c=0;c<3;c++){

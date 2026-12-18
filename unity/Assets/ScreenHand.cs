@@ -14,17 +14,20 @@ public abstract partial class GameScreen {
  }
  Spell grabbed,dragged,returning;
  float downX,downY,dragX,dragY,lean,releaseAt;
+ protected int infusion=-1;
+ protected float infusionStrength;
+ float enteredTome;
  int dropTarget=-1,releasedInto=-1;
  float Centre(int i){
   int n=me.hand.Count;
-  return 200+(i-(n-1)*.5f)*Math.Min(72,288f/Math.Max(1,n-1));
+  return 200+(i-(n-1)*.5f)*Math.Min(82,288f/Math.Max(1,n-1));
  }
  float Arc(int i)=>(Centre(i)-200)/125;
  float RestY(int i)=>684+14*Arc(i)*Arc(i);
  int HandSlot(float x,float y){
   if(page!="field"||me.hand.Count==0)return -1;
   int n=me.hand.Count;
-  float step=Math.Min(72,288f/Math.Max(1,n-1)),first=Centre(0);
+  float step=Math.Min(82,288f/Math.Max(1,n-1)),first=Centre(0);
   if(x<first-49||x>400-first+49)return -1;
   int slot=Math.Max(0,Math.Min(n-1,(int)Math.Floor((x-first)/step+.5f)));
   float d=y-RestY(slot);
@@ -44,11 +47,13 @@ public abstract partial class GameScreen {
   dragged=grabbed;
   lean=.65f*lean+.35f*Math.Min(11,Math.Max(-11,(x-dragX)*.8f));
   dragX=x;dragY=y;
+  int previous=dropTarget;
   dropTarget=-1;
   for(int c=0;c<3;c++){
-   if(c!=dragged.card.colour&&c!=dragged.card.alt)continue;
+   if(!dragged.card.CanLearn(c))continue;
    if(Math.Abs(x-SlotX(c))<56&&y>=474&&y<596)dropTarget=c;
   }
+  if(dropTarget!=previous)enteredTome=time;
  }
  public bool Drop(float x,float y){
   DragTo(x,y);
@@ -83,11 +88,18 @@ public abstract partial class GameScreen {
   cx+=(endX-cx)*e;cy+=(endY-cy)*e;
   float angle=lean*(1-e)+e*(accepted?0:Arc(i)*10);
   int w=(int)(132-e*(accepted?116:34)),h=(int)(166-e*(accepted?145:32));
-  int colour=accepted?target:s.card.colour;
+  int colour=accepted?target:s.card.FirstColour;
   Rotate(angle,cx,cy);
   Picture("shadow",cx-w*.66f,cy-h*.33f,w*1.34f,h*1.18f);
+  if(dragged!=null&&accepted){
+   infusion=target;
+   infusionStrength=Unit((time-enteredTome)/(target==1?.38f:.24f));
+  }
   if(w>102)Tile(s.card,(int)cx-w/2,(int)cy-h/2,w,h,true,colour);
-  else SpellPage(s.card.art,colour,cx-w*.5f,cy-h*.5f,w,h);
+  else SpellPage(s.card.art,s.card.FirstColour,s.card.BookmarkMask,cx-w*.5f,cy-h*.5f,w,h);
+  if(infusion==1)PageVines((int)cx-w/2,(int)cy-h/2,w,h,infusionStrength);
+  infusion=-1;
+  infusionStrength=0;
   Rotate(-angle,cx,cy);
   if(accepted&&t>0){
    float r=Wave(t*3.14159f)*42;
@@ -104,7 +116,7 @@ public abstract partial class GameScreen {
   int tapped=HandSlot(tx,ty);
   if(tapped>=0){
    var chosen=me.hand[tapped];
-   action=()=>{if(play.prepare==chosen)play=new Move();else Prepare(chosen,chosen.card.colour);};
+   action=()=>{if(play.prepare==chosen)play=new Move();else Prepare(chosen,chosen.card.FirstColour);};
   }
   int focus=dragged==null?HandSlot(mouseX,mouseY):-1;
   if(focus<0&&page=="field")focus=me.hand.IndexOf(play.prepare);
@@ -131,7 +143,7 @@ public abstract partial class GameScreen {
    cy+=e*(678-cy);
    int w=(int)Math.Round(98+34*e),h=(int)Math.Round(134+32*e);
    Rotate(angle,cx,cy);
-   Tile(s.card,(int)Math.Round(cx-w*.5f),(int)Math.Round(cy-h*.5f),w,h,selected,selected?play.into:s.card.colour);
+   Tile(s.card,(int)Math.Round(cx-w*.5f),(int)Math.Round(cy-h*.5f),w,h,selected,selected?play.into:s.card.FirstColour);
    Rotate(-angle,cx,cy);
   }
  }

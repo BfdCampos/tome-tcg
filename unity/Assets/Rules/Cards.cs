@@ -5,12 +5,28 @@ namespace Tome {
 [Serializable] public class Card {
  public string name,art,school;
  public int colour,potency,effect,alt=-1,altPower,altEffect;
+ public bool colourless;
+ public int third=-1,thirdPower,thirdEffect;
  public Card(){}
  public Card(string n,string a,int c,int p,int e=0,string s="",int b=-1,int v=0,int f=0){
   name=n;art=a;colour=c;potency=p;effect=e;school=s;alt=b;altPower=v;altEffect=f;
  }
- public int Value(int c)=>c==alt?altPower:potency;
- public int Skill(int c)=>c==alt?altEffect:effect;
+ // A colourless page has no bookmarks and carries the same profile into
+ // any tome. An RGB page has three bookmarks and three separate profiles.
+ static int Mark(int c)=>c>=0&&c<3?1<<c:0;
+ public int BookmarkMask=>colourless?0:Mark(colour)|Mark(alt)|Mark(third);
+ public int FirstColour=>colourless?0:colour;
+ public bool CanLearn(int c)=>c>=0&&c<3&&(colourless||(BookmarkMask&Mark(c))!=0);
+ public int NextColour(int current){
+  if(current<0||current>=3)return FirstColour;
+  for(int n=1;n<=3;n++){
+   int c=(current+n)%3;
+   if(CanLearn(c))return c;
+  }
+  return FirstColour;
+ }
+ public int Value(int c)=>colourless||c<0||c==colour?potency:c==alt?altPower:c==third?thirdPower:potency;
+ public int Skill(int c)=>colourless||c<0||c==colour?effect:c==alt?altEffect:c==third?thirdEffect:effect;
  public Card Copy()=>(Card)MemberwiseClone();
  public static readonly string[] Colours={"Red","Green","Blue"};
  public static readonly string[] Effects={
@@ -45,6 +61,12 @@ namespace Tome {
 [Serializable] public class Library {
  public List<Card> cards=Card.Starter();
  public List<int> deck=Enumerable.Range(0,13).ToList();
+ public void RestoreLegacyColours(string json){
+  // Older JsonUtility saves have no third field. Some deserializers leave
+  // absent integers at zero, which would otherwise add a red bookmark.
+  if(json.IndexOf("\"third\":",StringComparison.Ordinal)>=0)return;
+  foreach(var card in cards)card.third=-1;
+ }
 }
 public class Spell {
  public Card card;
@@ -74,8 +96,7 @@ public class Mage {
  public bool Legal(Move m,int turn){
   if(m.colour<0||m.colour>2||(m.colour==0&&redLock==turn))return false;
   if(m.abandon&&(Quest<0||m.prepare!=null))return false;
-  if(m.prepare!=null&&(!hand.Contains(m.prepare)||m.into<0||
-    (m.prepare.card.colour!=m.into&&m.prepare.card.alt!=m.into)))return false;
+  if(m.prepare!=null&&(!hand.Contains(m.prepare)||!m.prepare.card.CanLearn(m.into)))return false;
   return m.cast==null||(m.cast.seal!=turn&&(books[m.colour].Contains(m.cast)||
    (m.cast==m.prepare&&m.into==m.colour)));
  }

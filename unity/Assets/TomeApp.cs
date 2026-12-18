@@ -104,6 +104,9 @@ public sealed class TomeApp : MonoBehaviour {
   Application.Quit();
  }
  System.Collections.IEnumerator Gallery(){
+  bool run=Application.runInBackground;
+  Application.runInBackground=true;
+  ui.checkPointer=new Vector2(-1,-1);
   yield return new WaitForSeconds(.5f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../title.png");
   yield return new WaitForSeconds(.3f);
@@ -114,12 +117,57 @@ public sealed class TomeApp : MonoBehaviour {
   ui.testTap=new Vector2(200,752);
   yield return new WaitForSeconds(.6f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../board.png");
+  if(Environment.GetCommandLineArgs().Contains("-paperCheck")){
+   yield return new WaitForSeconds(.3f);
+   ui.checkPointer=new Vector2(313,372);
+   yield return new WaitForSeconds(.45f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../unroll.png");
+   yield return new WaitForSeconds(.2f);
+   ui.testTap=ui.checkPointer.Value;
+   yield return new WaitForSeconds(.5f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../detailed.png");
+   yield return new WaitForSeconds(.2f);
+   ui.checkPointer=new Vector2(-1,-1);
+   ui.testTap=new Vector2(40,100);
+   yield return new WaitForSeconds(.4f);
+   for(int c=0;c<3;c++){
+    Card original=ui.DragSample(c);
+    yield return new WaitForSeconds(.58f);
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../drag-"+c+".png");
+    yield return new WaitForSeconds(.18f);
+    ui.DragSample(c,original);
+   }
+  }
+  if(Environment.GetCommandLineArgs().Contains("-bookmarkCheck")){
+   yield return new WaitForSeconds(.3f);
+   ui.checkBookmarks=true;
+   yield return new WaitForSeconds(.5f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../bookmarks.png");
+   yield return new WaitForSeconds(.25f);
+   ui.checkBookmarks=false;
+  }
+  if(Environment.GetCommandLineArgs().Contains("-greenCheck")){
+   foreach(int y in new[]{65,530}){
+   yield return new WaitForSeconds(.35f);
+   ui.testTap=new Vector2(200,y);
+   yield return new WaitUntil(()=>ui.testTap.x<0);
+   float began=Time.unscaledTime;
+   foreach(int ms in new[]{110,310,490}){
+    while(Time.unscaledTime-began<ms/1000f)yield return null;
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../leaves-"+y+"-"+ms+".png");
+   }
+   yield return new WaitForSeconds(.45f);
+   ui.testTap=new Vector2(40,100);
+   }
+  }
   if(Environment.GetCommandLineArgs().Contains("-checkScale")){
    yield return new WaitForSeconds(.45f);
    Screen.SetResolution(456,989,FullScreenMode.Windowed);
    yield return new WaitForSeconds(.8f);
    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../board-large.png");
   }
+  ui.checkPointer=null;
+  Application.runInBackground=run;
  }
  void OnGUI(){
   if(ui==null)return;
@@ -136,10 +184,24 @@ public sealed class TomeApp : MonoBehaviour {
   }finally{GUI.matrix=original;}
  }
  class Board:GameScreen {
+  public bool checkBookmarks;
+  public Vector2? checkPointer;
   public Vector2 testTap=new Vector2(-1,-1);
   readonly WizardView heroView=new WizardView(true),pipView=new WizardView(false);
   protected override void Wizard(bool hero,float x,float y,float w,float h,float charge,float release,float hurt,int colour,out float tipX,out float tipY){
    (hero?heroView:pipView).Draw(new Rect(x,y,w,h),time,charge,release,hurt,colour,out tipX,out tipY);
+  }
+  protected override void TomeLeaf(float x,float y,float size,float angle,float tilt){
+   if(Event.current.type!=EventType.Repaint)return;
+   var transform=GUI.matrix;
+   var tint=GUI.color;
+   float height=size*.5625f*Mathf.Sqrt(1-.87f*tilt*tilt);
+   float light=.5f+tilt*.5f;
+   GUI.color=tint*new Color(.72f+.28f*light,.93f+.07f*light,.81f+.19f*light,1);
+   Rotate(angle,x,y);
+   GUI.DrawTexture(new Rect(x-size*.5f,y-height*.5f,size,height),images["TomeLeaf"]);
+   GUI.matrix=transform;
+   GUI.color=tint;
   }
   protected override void Rotate(float degrees,float x,float y){
    var pivot=new Vector3(x,y,0);
@@ -163,14 +225,12 @@ public sealed class TomeApp : MonoBehaviour {
   }
   // Cache a page only when it is shown. The text stays live when editing or switching colours.
   readonly Material pageMaterial=new Material(Resources.Load<Shader>("Design/SpellPage"));
-  readonly Dictionary<(string,int),RenderTexture> pages=new Dictionary<(string,int),RenderTexture>();
-  static readonly Vector4[] ribbons={
-   new Vector4(.810f,.066f,0,0),new Vector4(.798f,.069f,1,0),new Vector4(.797f,.066f,2,0)
-  };
-  protected override void SpellPage(string art,int colour,float x,float y,float w,float h){
+  readonly Dictionary<(string,int,int),RenderTexture> pages=new Dictionary<(string,int,int),RenderTexture>();
+  readonly Material infusionMaterial=new Material(Resources.Load<Shader>("Design/PageInfusion"));
+  RenderTexture infusedPage;
+  protected override void SpellPage(string art,int colour,int mask,float x,float y,float w,float h){
    if(Event.current.type!=EventType.Repaint)return;
-   bool fanned=w<=102;
-   var key=(art,colour+(fanned?3:0));
+   var key=(art,colour,mask);
    if(!pages.TryGetValue(key,out var page)){
     page=new RenderTexture(288,416,0,RenderTextureFormat.ARGB32){
      useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear
@@ -182,13 +242,28 @@ public sealed class TomeApp : MonoBehaviour {
     var uv=sheet.rect;
     pageMaterial.SetTexture("_Pages",sheet.texture);
     pageMaterial.SetVector("_Region",new Vector4(uv.x,uv.y,uv.width,uv.height));
-    pageMaterial.SetVector("_Ribbon",ribbons[colour]);
-    pageMaterial.SetFloat("_Fan",fanned?1:0);
+    // Fill from the right in reverse order so every subset reads red-green-blue.
+    Vector4 slots=new Vector4(-1,-1,-1,0);
+    float right=.805f;
+    for(int c=2;c>=0;c--)if((mask&(1<<c))!=0){slots[c]=right;right-=.143f;}
+    pageMaterial.SetVector("_Slots",slots);
+    pageMaterial.SetFloat("_PaperOnly",art==null?1:0);
     var previous=RenderTexture.active;
-    Graphics.Blit(images[art],page,pageMaterial);
+    Graphics.Blit(art==null?Texture2D.whiteTexture:images[art],page,pageMaterial);
     RenderTexture.active=previous;
    }
-   GUI.DrawTexture(new Rect(x,y,w,h),page);
+   if((infusion==0||infusion==2)&&infusionStrength>0){
+    if(!infusedPage)infusedPage=new RenderTexture(288,520,0,RenderTextureFormat.ARGB32){
+     filterMode=FilterMode.Trilinear,useMipMap=true,autoGenerateMips=true
+    };
+    infusionMaterial.SetFloat("_Element",infusion);
+    infusionMaterial.SetFloat("_Strength",infusionStrength);
+    infusionMaterial.SetFloat("_Moment",time);
+    var active=RenderTexture.active;
+    Graphics.Blit(page,infusedPage,infusionMaterial);
+    RenderTexture.active=active;
+    GUI.DrawTexture(new Rect(x,y,w,h*1.25f),infusedPage);
+   }else GUI.DrawTexture(new Rect(x,y,w,h),page);
   }
   // A projective texture pass keeps the far edge of a resting cover narrower.
   // Cache the finite set of pitch angles instead of redrawing each cover each frame.
@@ -201,8 +276,8 @@ public sealed class TomeApp : MonoBehaviour {
   protected override void EngravedTome(int colour,float cx,float cy,float w,float h,float tilt,int count){
    if(Event.current.type!=EventType.Repaint)return;
    int pitch=Mathf.RoundToInt(Mathf.Clamp01(tilt)*8);
-   // Keep two cached impressions per cover for the two sides of the field.
-   int slot=coverNumbers[colour,pitch,0]==count?0:coverNumbers[colour,pitch,1]==count?1:cy<120?0:1;
+   // The two owners retain different dyes even when they know the same spells.
+   int slot=rivalBook?1:0;
    var cover=covers[colour,pitch,slot];
    if(!cover)cover=covers[colour,pitch,slot]=new RenderTexture(256,288,0,RenderTextureFormat.ARGB32){
     useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear
@@ -211,6 +286,7 @@ public sealed class TomeApp : MonoBehaviour {
     coverNumbers[colour,pitch,slot]=count;
     coverMaterial.SetTexture("_Digits",images["Numerals"]);
     coverMaterial.SetFloat("_Count",count);
+    coverMaterial.SetFloat("_Rival",slot);
     var piece=atlas["tome"+colour];
     var uv=piece.rect;
     coverMaterial.SetVector("_Region",new Vector4(uv.x,uv.y,uv.width,uv.height));
@@ -226,7 +302,7 @@ public sealed class TomeApp : MonoBehaviour {
   void TablePiece(Rect bounds,int id,Vector4 shape){
    if(Event.current.type!=EventType.Repaint)return;
    if(!surfaces.TryGetValue(id,out var rt)){
-    rt=new RenderTexture(id<4?256:448,id<4?224:320,0,RenderTextureFormat.ARGB32){
+    rt=new RenderTexture(256,224,0,RenderTextureFormat.ARGB32){
      useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear
     };
     surfaces.Add(id,rt);
@@ -246,13 +322,14 @@ public sealed class TomeApp : MonoBehaviour {
    var r=new Rect(cx-w*.80f,cy-h*.78f,w*1.6f,h*1.56f);
    TablePiece(r,(own?2:0)+(selected?1:0),new Vector4(0,0,selected?1:0,own?1:0));
   }
-  protected override void ScrollPaper(float cx,float cy,float width,float height,float tilt){
-   int pitch=Mathf.RoundToInt(Mathf.Clamp(tilt,-1,1)*4);
-   if(pitch==0){base.ScrollPaper(cx,cy,width,height,0);return;}
-   var r=new Rect(cx-width*.5f,cy-height*.5f,width,height);
-   TablePiece(r,8+pitch,new Vector4(1,pitch/4f,0,0));
+  QuestScrollView scrolls;
+  protected override void ScrollPaper(int slot,float cx,float cy,float width,float reveal,float facing,
+                                     int quest,int step,bool abandoning,bool detailed){
+   if(Event.current.type!=EventType.Repaint)return;
+   if(scrolls==null)scrolls=new QuestScrollView(images["equipment"],headings,body);
+   scrolls.Draw(slot,cx,cy,width,reveal,facing,quest,step,abandoning,detailed);
   }
-  Font serif,body;
+  Font serif,body,headings;
   const string Key="library-v1";
   Dictionary<string,Texture2D> images=new Dictionary<string,Texture2D>();
   Dictionary<string,Color> palette=new Dictionary<string,Color>();
@@ -267,10 +344,15 @@ public sealed class TomeApp : MonoBehaviour {
   string input;
   public Board(AudioSource audio){
    source=audio;duelAudio=new DuelAudio(source);
-   if(PlayerPrefs.HasKey(Key))lib=JsonUtility.FromJson<Library>(PlayerPrefs.GetString(Key));
+   if(PlayerPrefs.HasKey(Key)){
+    string json=PlayerPrefs.GetString(Key);
+    lib=JsonUtility.FromJson<Library>(json);
+    lib.RestoreLegacyColours(json);
+   }
    foreach(var tex in Resources.LoadAll<Texture2D>("cards"))images.Add(tex.name,tex);
    artwork=images.Keys.OrderBy(x=>x,StringComparer.Ordinal).ToArray();
    foreach(var tex in Resources.LoadAll<Texture2D>("Design"))images[tex.name]=tex;
+   headings=Resources.Load<Font>("Design/AlegreyaSC-Bold");
    serif=Resources.Load<Font>("Design/Almendra-Bold");
    body=Resources.Load<Font>("Design/CrimsonText-SemiBold");
    images["glow"]=Radial(true);images["shadow"]=Radial(false);
@@ -353,9 +435,26 @@ public sealed class TomeApp : MonoBehaviour {
    GUI.Label(new Rect(x,y,w,h),content,style);
    GUI.matrix=transform;
   }
+  RenderTexture rivalSpread;
+  Texture RivalSpread(Texture2D sheet){
+   if(!rivalSpread)rivalSpread=new RenderTexture(sheet.width,sheet.height,0,RenderTextureFormat.ARGB32){
+    useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear
+   };
+   if(!rivalSpread.IsCreated()&&Event.current.type==EventType.Repaint){
+    coverMaterial.SetFloat("_Rival",2);
+    var previous=RenderTexture.active;
+    Graphics.Blit(sheet,rivalSpread,coverMaterial);
+    RenderTexture.active=previous;
+   }
+   return rivalSpread;
+  }
   protected override void Picture(string asset,float x,float y,float w,float h){
+   if(asset=="plainPage"){SpellPage(null,0,0,x,y,w,h);return;}
    Rect r=new Rect(x,y,w,h);
-   if(atlas.TryGetValue(asset,out var piece))GUI.DrawTextureWithTexCoords(r,piece.texture,piece.rect);
+   if(atlas.TryGetValue(asset,out var piece)){
+    var texture=rivalBook&&piece.texture==images["open"]?RivalSpread(piece.texture):piece.texture;
+    GUI.DrawTextureWithTexCoords(r,texture,piece.rect);
+   }
    else if(asset=="stack"||asset=="shadow"||asset=="glow"||asset=="arena"||asset=="playmat"||asset=="logo")GUI.DrawTexture(r,images[asset]);
    else GUI.DrawTexture(r,images[asset],ScaleMode.ScaleAndCrop,true,0,Color.white,0,6);
   }
@@ -377,6 +476,38 @@ public sealed class TomeApp : MonoBehaviour {
    Rotate(Mathf.Atan2(dy,dx)*Mathf.Rad2Deg,x1,y1);
    GUI.DrawTexture(new Rect(x1-2,y1-19*intensity,length+4,38*intensity),rays[colour]);
    GUI.matrix=transform;
+  }
+  readonly Material focusMaterial=new Material(Resources.Load<Shader>("Design/Focus"));
+  RenderTexture background,soft,intermediate;
+  static RenderTexture FocusTarget(int w,int h)=>new RenderTexture(w,h,0,RenderTextureFormat.ARGB32){
+   wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear
+  };
+  protected override void BookFocus(float amount){
+   if(Event.current.type!=EventType.Repaint||amount<.01f)return;
+   if(!background||background.width!=Screen.width||background.height!=Screen.height){
+    if(background)UnityEngine.Object.Destroy(background);
+    background=FocusTarget(Screen.width,Screen.height);
+   }
+   if(!soft){soft=FocusTarget(400,867);intermediate=FocusTarget(400,867);}
+   var previous=RenderTexture.active;
+   var matrix=GUI.matrix;
+   // Only the board has been painted at this point. Keep all cover art,
+   // lettering and particles in the foreground outside the focus pass.
+   ScreenCapture.CaptureScreenshotIntoRenderTexture(background);
+   float scale=matrix.m00;
+   float u=matrix.m03/Screen.width,v=(matrix.m13-Inset*scale)/Screen.height;
+   Vector2 area=new Vector2(400*scale/Screen.width,CanvasHeight*scale/Screen.height);
+   // A backbuffer copy uses the graphics API's native UV origin.
+   if(SystemInfo.graphicsUVStartsAtTop)
+    Graphics.Blit(background,soft,new Vector2(area.x,-area.y),new Vector2(u,v+area.y));
+   else Graphics.Blit(background,soft,area,new Vector2(u,1-v-area.y));
+   Graphics.Blit(soft,intermediate,focusMaterial,0);
+   Graphics.Blit(intermediate,soft,focusMaterial,1);
+   RenderTexture.active=previous;
+   var old=GUI.color;
+   GUI.color=new Color(1,1,1,amount);
+   GUI.DrawTexture(new Rect(0,-Inset,400,CanvasHeight),soft);
+   GUI.color=old;
   }
   readonly Material skyMaterial=new Material(Resources.Load<Shader>("Design/Sky"));
   RenderTexture sky;
@@ -401,9 +532,9 @@ public sealed class TomeApp : MonoBehaviour {
     if(rename==null)Grab(pointer.x,py);
    }
    if(e.type==EventType.MouseDrag&&pointerDown)DragTo(pointer.x,py);
-   if(e.type==EventType.MouseLeaveWindow||!Application.isFocused||
+   if(!checkPointer.HasValue&&(e.type==EventType.MouseLeaveWindow||!Application.isFocused||
       (e.type==EventType.KeyDown&&e.keyCode==KeyCode.Escape)||
-      (e.type==EventType.MouseDown&&e.button==1)){
+      (e.type==EventType.MouseDown&&e.button==1))){
     pointerDown=false;CancelDrag();
    }
    if(e.rawType==EventType.MouseUp&&e.button==0){
@@ -417,11 +548,11 @@ public sealed class TomeApp : MonoBehaviour {
    if(rename!=null)tap=new Vector2(-1,-1);
    tap.y-=Inset;
    if(testTap.x>=0){tap=testTap;testTap=new Vector2(-1,-1);}
-   mouseX=pointer.x;mouseY=pointer.y-Inset;
+   mouseX=checkPointer?.x??pointer.x;mouseY=checkPointer?.y??(pointer.y-Inset);
    if(Background=="sky")DrawSky();else Picture(Background,0,0,400,CanvasHeight);
    // A logical GUI group would clip physical-pixel text on larger windows.
    GUI.matrix*=Matrix4x4.Translate(Vector3.up*Inset);
-   Frame(tap.x,tap.y,Time.unscaledTime);
+   if(checkBookmarks)BookmarkStudy();else Frame(tap.x,tap.y,Time.unscaledTime);
    if(rename!=null){
     Box(0,-Inset,400,CanvasHeight,"E5111021",0);
     var field=new GUIStyle(GUI.skin.textField){font=body,fontSize=23,alignment=TextAnchor.MiddleCenter};
