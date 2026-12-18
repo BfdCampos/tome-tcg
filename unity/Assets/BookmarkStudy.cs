@@ -41,6 +41,27 @@ public abstract partial class GameScreen {
         var cards=Card.Starter();
         foreach(int i in new[]{1,5,2,0})me.books[0].Add(new Spell{card=cards[i],colour=0});
     }
+    public void FinaleSample(int outcome){
+        ChoiceSample();
+        me.quests.Clear();
+        pip.quests.Clear();
+        if(outcome>=0)pip.hp=1;
+        if(outcome<=0)me.hp=1;
+        play=new Move{colour=0};
+        enemy=new Move{colour=outcome<0?2:outcome};
+        Clash();
+        SkipTurn();
+    }
+    public void CastSample(int school,bool hold){
+        if(school<0){pointerDown=false;return;}
+        if(play.colour!=school){
+            var card=BookmarkSamples.Pages[1+school].Copy();
+            var spell=new Spell{card=card,colour=school};
+            me.books[school].Add(spell);
+            play=new Move{colour=school,cast=spell};
+        }
+        pointerDown=hold;
+    }
     // Stage a last objective and a rival's first objective in the same clash.
     public void AwardSample(){
         priorMatch=game;

@@ -8,6 +8,8 @@ public partial class Match {
  public bool Over=>player.hp==0||bot.hp==0;
  public List<string> events=new List<string>();
  public readonly List<ClashRecord> history=new List<ClashRecord>();
+ Move pendingPlayer,pendingBot;
+ public bool AwaitingRewards=>pendingPlayer!=null;
  uint state;
  int Roll(int n){
   state^=state<<13;state^=state>>17;state^=state<<5;
@@ -163,6 +165,16 @@ public partial class Match {
   }
  }
  public void Resolve(Move a,Move b){
+  BeginClash(a,b);
+  FinishClash();
+ }
+ // Preserve both commitments even if the caller reuses its move objects
+ // while inspecting the recap. The spells themselves stay in this match.
+ static Move Committed(Move m)=>new Move{
+  prepare=m.prepare,into=m.into,cast=m.cast,colour=m.colour,abandon=m.abandon
+ };
+ public void BeginClash(Move a,Move b){
+  if(AwaitingRewards)throw new InvalidOperationException("The previous clash is still pending.");
   if(Over||!player.Legal(a,turn)||!bot.Legal(b,turn))throw new ArgumentException("Illegal commitment");
   events.Clear();
   Reveal(player,a);Reveal(bot,b);
@@ -176,12 +188,19 @@ public partial class Match {
   }else if(result==1)Win(player,a,bot,b,mine);else Win(bot,b,player,a,theirs);
   mine.BeforeQuest(player);
   theirs.BeforeQuest(bot);
-  bool x=Check(player,a,result),y=Check(bot,b,-result);
+  history.Add(new ClashRecord(this,mine,theirs));
+  pendingPlayer=Committed(a);
+  pendingBot=Committed(b);
+ }
+ public void FinishClash(){
+  if(!AwaitingRewards)return;
+  bool x=Check(player,pendingPlayer,result),y=Check(bot,pendingBot,-result);
   var t=Strongest(bot,bot.books.Select(l=>l.LastOrDefault()));
   var u=Strongest(player,player.books.Select(l=>l.LastOrDefault()));
   if(x)Remove(bot,t,16);
   if(y)Remove(player,u,16);
-  history.Add(new ClashRecord(this,mine,theirs));
+  history[history.Count-1].Update(this);
+  pendingPlayer=pendingBot=null;
   if(!Over){turn++;player.Draw();bot.Draw();}
  }
 }

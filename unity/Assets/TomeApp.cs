@@ -61,7 +61,7 @@ public sealed class TomeApp : MonoBehaviour {
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../field.png");
   yield return new WaitForSeconds(.4f);
   ui.testTap=new Vector2(313,372+GameScreen.PlayerDrop);
-  yield return new WaitForSeconds(.5f);
+  yield return new WaitForSeconds(.79f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../quest.png");
   yield return new WaitForSeconds(.2f);
   ui.testTap=new Vector2(40,100);
@@ -74,7 +74,7 @@ public sealed class TomeApp : MonoBehaviour {
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../ready.png");
     yield return new WaitForSeconds(.2f);
    }
-   ui.testTap=new Vector2(295,530+GameScreen.PlayerDrop);
+   ui.testTap=new Vector2(320,530+GameScreen.PlayerDrop);
    if(i==0){
     yield return new WaitForSeconds(.22f);
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../lifting.png");
@@ -139,6 +139,41 @@ public sealed class TomeApp : MonoBehaviour {
   ui.testTap=new Vector2(200,752);
   yield return new WaitForSeconds(.6f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../board.png");
+  if(Environment.GetCommandLineArgs().Contains("-finaleCheck")){
+   yield return new WaitForSeconds(.23f);
+   foreach(int outcome in new[]{1,0,-1}){
+    ui.FinaleSample(outcome);
+    try{
+     float start=Time.unscaledTime;
+     string label=outcome>0?"victory":outcome<0?"defeat":"draw";
+     foreach(int ms in new[]{540,1010,1630,2250}){
+      while(Time.unscaledTime-start<ms/1000f)yield return null;
+      ScreenCapture.CaptureScreenshot(Application.dataPath+"/../"+label+"-"+ms+".png");
+     }
+     yield return new WaitForSeconds(.29f);
+    }finally{ui.EndAwardSample();}
+   }
+  }
+  if(Environment.GetCommandLineArgs().Contains("-castCheck")){
+   yield return new WaitForSeconds(.24f);
+   ui.ChoiceSample();
+   try{
+    for(int school=0;school<3;school++){
+     ui.CastSample(school,false);
+     yield return new WaitForSeconds(.33f);
+     if(school==0)ScreenCapture.CaptureScreenshot(Application.dataPath+"/../cast-neutral.png");
+     yield return new WaitForSeconds(.2f);
+     ui.checkPointer=new Vector2(200,818);
+     yield return new WaitForSeconds(.54f);
+     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../cast-"+school+".png");
+     ui.CastSample(school,true);
+     yield return new WaitForSeconds(.63f);
+     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../held-"+school+".png");
+     yield return new WaitForSeconds(.14f);
+     ui.checkPointer=new Vector2(-1,-1);
+    }
+   }finally{ui.CastSample(-1,false);ui.EndAwardSample();}
+  }
   if(Environment.GetCommandLineArgs().Contains("-leafCheck")){
    yield return new WaitForSeconds(.2f);
    ui.checkPointer=new Vector2(201,6);
@@ -208,7 +243,7 @@ public sealed class TomeApp : MonoBehaviour {
     ui.testTap=new Vector2(200,818);
     yield return new WaitUntil(()=>ui.testTap.x<0);
     float began=Time.unscaledTime;
-    foreach(int ms in new[]{290,520,820,1050,1650}){
+    foreach(int ms in new[]{290,520,820,1050,1390,1780,2350}){
      while(Time.unscaledTime-began<ms/1000f)yield return null;
      ScreenCapture.CaptureScreenshot(Application.dataPath+"/../award-"+ms+".png");
     }
@@ -329,7 +364,8 @@ public sealed class TomeApp : MonoBehaviour {
   public Vector2 testTap=new Vector2(-1,-1);
   readonly WizardView heroView=new WizardView(true),pipView=new WizardView(false);
   protected override void Wizard(bool hero,float x,float y,float w,float h,float charge,float release,float hurt,int colour,out float tipX,out float tipY){
-   (hero?heroView:pipView).Draw(new Rect(x,y,w,h),time,charge,release,hurt,colour,out tipX,out tipY);
+   (hero?heroView:pipView).Draw(new Rect(x,y,w,h),time,charge,release,hurt,colour,out tipX,out tipY,
+                                FinaleAge,hero?MatchOutcome:-MatchOutcome);
   }
   protected override void TomeLeaf(float x,float y,float size,float angle,float tilt){
    if(Event.current.type!=EventType.Repaint)return;
@@ -815,6 +851,44 @@ public sealed class TomeApp : MonoBehaviour {
     RenderTexture.active=previous;
    }
    GUI.DrawTexture(new Rect(0,0,400,CanvasHeight),sky);
+  }
+  readonly Material castMetal=new Material(Resources.Load<Shader>("Design/CastFace"));
+  readonly Material castMagic=new Material(Resources.Load<Shader>("Design/CastMagic"));
+  readonly Material questLight=new Material(Resources.Load<Shader>("Design/Ascension"));
+  RenderTexture castPlate,castHalo,ascension;
+  static void PaintEffect(Material material,Texture atlas,RenderTexture output,Rect bounds){
+   var previous=RenderTexture.active;
+   Graphics.Blit(atlas,output,material);
+   RenderTexture.active=previous;
+   GUI.DrawTexture(bounds,output);
+  }
+  protected override void Ascension(float age,bool complete){
+   if(Event.current.type!=EventType.Repaint)return;
+   if(!ascension)ascension=HudTexture(452,492);
+   questLight.SetFloat("_Moment",age);
+   questLight.SetFloat("_Complete",complete?1:0);
+   PaintEffect(questLight,Texture2D.whiteTexture,ascension,new Rect(-3,286,226,246));
+  }
+  protected override void CastFace(int school,float cx,float cy,float w,float h,float strength,float age){
+   if(Event.current.type!=EventType.Repaint)return;
+   if(!castPlate)castPlate=HudTexture(650,158);
+   var face=atlas["dark"];
+   var r=face.rect;
+   castMetal.SetVector("_Region",new Vector4(r.x,r.y,r.width,r.height));
+   castMetal.SetFloat("_School",school);
+   castMetal.SetFloat("_Strength",strength);
+   castMetal.SetFloat("_Moment",age);
+   PaintEffect(castMetal,face.texture,castPlate,new Rect(cx-w*.5f,cy-h*.5f,w,h));
+  }
+  protected override void CastMagic(int school,float cx,float cy,float width,float height,float strength,float age){
+   if(school==1||Event.current.type!=EventType.Repaint)return;
+   if(!castHalo)castHalo=HudTexture(820,240);
+   float w=width*1.40f,h=height*2.18f;
+   castMagic.SetFloat("_School",school);
+   castMagic.SetFloat("_Strength",strength);
+   castMagic.SetFloat("_Moment",age);
+   castMagic.SetFloat("_Aspect",w/h);
+   PaintEffect(castMagic,Texture2D.whiteTexture,castHalo,new Rect(cx-w*.5f,cy-h*.5f,w,h));
   }
   protected override void LibraryClip(bool active,float y,float height){
    if(active)GUI.BeginClip(new Rect(0,y,400,height),new Vector2(0,-y),Vector2.zero,false);

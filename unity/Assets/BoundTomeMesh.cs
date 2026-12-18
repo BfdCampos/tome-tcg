@@ -4,6 +4,10 @@ using static UnityEngine.Mathf;
 
 // Closed codex in the XY plane. The decorated board faces the camera at -Z.
 public static class BoundTomeMesh {
+    // Add three folded sections between the boards. Translate the two
+    // covers apart without thickening the leather, inlay or spine trim.
+    const int Sections=17;
+    public static float Depth(float z)=>z+Clamp(z,-.246f,.246f)*(Sections/14f-1);
     // Splitting the lid preserves book-local vertices, so both sections
     // coincide exactly before the first frame of rotation about the hinge.
     public static Mesh Create(int school,bool onlyLid=false,bool omitLid=false){
@@ -42,7 +46,7 @@ public static class BoundTomeMesh {
         }
         int Add(float x,float y,float z,float u,float v){
             int index=vertices.Count;
-            vertices.Add(new Vector3(x,y,z));
+            vertices.Add(new Vector3(x,y,Depth(z)));
             uvs.Add(new Vector2(u,v));
             return index;
         }
@@ -173,7 +177,7 @@ public static class BoundTomeMesh {
         // and a shallow trough between it and the next group. The seam in
         // the perimeter UVs sits inside the spine.
         public void Paper(){
-            const int steps=24,sections=14,count=4*steps+1;
+            const int steps=24,sections=Sections,count=4*steps+1;
             int previous=-1;
             for(int layer=0;layer<=sections*2;layer++){
                 int row=vertices.Count;

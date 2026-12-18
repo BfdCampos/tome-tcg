@@ -4,6 +4,8 @@ namespace Tome {
 public abstract partial class GameScreen {
  const string RecapInk="10243B",PlayerInk="50260E",PipInk="411B50";
  const float ClashSeconds=2.2f,RecapSeconds=2.4f;
+ protected float FinaleAge=>Finished?time-rewardAt:-1;
+ protected int MatchOutcome=>game==null?0:Math.Sign(me.hp-pip.hp);
  protected virtual void SkipClashAudio(){}
  void ShowClash(){
   Arena(true);
@@ -25,7 +27,7 @@ public abstract partial class GameScreen {
   }
  }
  void SkipTurn(){
-  // Resolve ran when Cast was committed. Never resolve or draw twice.
+  // Damage is already committed. Awards wait until the recap is gone.
   if(page=="clash")SkipClashAudio();
   if(game.Over)Go("result");
   else Next();
@@ -34,9 +36,14 @@ public abstract partial class GameScreen {
   bool over=game.Over;
   string title=over ? (me.hp==pip.hp?"Draw":me.hp>0?"Victory":"Defeat")
                     : (game.result==0?"Tie":game.result>0?"Clash won":"Clash lost");
-  if(over)BeginAwards();
+  if(over){
+   if(game.AwaitingRewards)game.FinishClash();
+   BeginAwards();
+  }
+  if(over&&MatchOutcome>0)Fireworks(FinaleAge);
   BattleScene(false);
-  T(25,20,350,64,title,37,RecapInk,true);
+  float bounce=over?Wave(Unit(FinaleAge/.48f)*(float)Math.PI):0;
+  T(25,20-7*bounce,350,64,title,37+(int)(5*bounce),RecapInk,true);
   RecapSpells();
   CombatChanges(Math.Max(.61f,time-impactTime));
   if(!over&&time-started>=.3f)Tap(0,-Inset,400,CanvasHeight,Next);
@@ -49,6 +56,58 @@ public abstract partial class GameScreen {
   }else{
    SkipButton(RecapSeconds-(time-started));
    if(time-started>=RecapSeconds&&!pointerDown&&action==null)Next();
+  }
+ }
+
+ static readonly string[] ribbons={"C83057","078FA4","F99A10","8649C6","368652","F16B32"};
+ void Fireworks(float age){
+  if(age>=4.5f)return;
+  Burst(74,50,.16f,0);
+  Burst(321,46,.52f,1);
+  Burst(186,205,.94f,2);
+  Burst(45,63,1.32f,3);
+  Burst(354,95,1.63f,4);
+  Burst(193,67,2.05f,5);
+
+  // Two little paper cannons above the controls. Each strip tumbles
+  // independently, then slows and flutters as it falls.
+  for(int i=0;i<66;i++){
+   float t=age-.24f-(i%8)*.054f;
+   if(t<=0||t>=3.7f)continue;
+   float seed=i*2.39996f;
+   float side=i%2==0?1:-1;
+   float x=200+side*(214-(225+174*Wave(seed))*(1-(float)Math.Exp(-1.4f*t)))+12*Wave(t*6+seed);
+   float y=655-(1130+245*Wave(seed*7))*t+640*t*t;
+   float peak=(1130+245*Wave(seed*7))/1280;
+   if(t>peak){
+    float fall=t-peak;
+    y=655-640*peak*peak+198*fall-38*(1-(float)Math.Exp(-5.2f*fall))+7*Wave(seed+t*5);
+   }
+   if(x<0||x>400||y>676||y<0)continue;
+   float angle=seed*75+t*(190+100*Wave(seed*3));
+   float w=1+3*Math.Abs(Wave(seed+9*t));
+   Rotate(angle,x,y);
+   Box(x-w*.5f,y-4,w,8,ribbons[i%6],.4f);
+   Box(x-w*.5f,y-4,w,2,"80FFFFD1",.4f);
+   Rotate(-angle,x,y);
+  }
+
+  void Burst(float x,float y,float at,int colour){
+   float t=(age-at)/.91f;
+   if(t<=0||t>=1)return;
+   float d=1-(1-t)*(1-t)*(1-t);
+   Flare(x,y,19*Unit(1-4*t));
+   for(int i=0;i<26;i++){
+    float a=i*2.4f+colour;
+    float r=(31+5*(i%7))*d;
+    float px=x+r*Wave(a+1.571f),py=y+r*Wave(a)+t*t*25;
+    float len=(14-3*d)*(1-t*t);
+    float angle=a*57.296f;
+    Rotate(angle,px,py);
+    Box(px-len,py-1.45f*(1-t*t),len*1.25f,2.9f*(1-t*t),ribbons[i%4==0?2:colour],1);
+    Rotate(-angle,px,py);
+    if(i%6==0)Flare(px,py,len*.79f);
+   }
   }
  }
 

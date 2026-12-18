@@ -44,29 +44,47 @@ public abstract partial class GameScreen {
   BeforeClash before=own?mineBefore:pipBefore;
   float since=page=="clash"?time-started-StrikeAt:1;
   int hp=p.hp,shield=p.shield,power=p.power;
-  // Quest payouts arrive with the cross-out, after the combat changes.
+  // Keep the starting values through the reveal. The field pays out each
+  // meter only after its signed change has had time to register.
+  float powerLight=0,shieldLight=0;
   if(game.history.Count!=0){
    var record=game.history[game.history.Count-1];
    var changes=own?record.player:record.bot;
-   float paid=reward==record?RollEase((time-rewardAt-.21f)/.29f):0;
-   power=Meter(p.power-changes.questPower,p.power,paid);
-   shield=Meter(p.shield-changes.questShield,p.shield,paid);
+   float age=reward==record?time-rewardAt:-1;
+   if(age<1.55f&&(reward==record||page=="clash"||page=="result")){
+    int low=changes.shieldBefore-changes.blocked;
+    bool refill=changes.blocked>0&&changes.shieldAfter>low;
+    float pay=RollEase((age-.45f)/.84f);
+    float spend=refill?RollEase((age-.36f)/.40f):pay;
+    float gain=refill?RollEase((age-.84f)/.56f):pay;
+    power=Meter(changes.powerBefore,changes.powerAfter,pay);
+    shield=Meter(changes.shieldBefore,low,spend)+Meter(0,changes.shieldAfter-low,gain);
+    if(changes.powerBefore!=changes.powerAfter)powerLight=4*pay*(1-pay);
+    if(changes.blocked>0)shieldLight=4*spend*(1-spend);
+    if(changes.shieldAfter!=low)shieldLight=Math.Max(shieldLight,4*gain*(1-gain));
+   }
   }
   if(since<.65f){
-   int lowHp=before.hp-(p.lost-before.lost),lowShield=before.shield-(p.absorbed-before.absorbed);
+   int lowHp=before.hp-(p.lost-before.lost);
    hp=since<.39f?Meter(before.hp,lowHp,since/.30f):Meter(lowHp,p.hp,(since-.39f)/.2f);
-   shield=since<.39f?Meter(before.shield,lowShield,since/.23f):Meter(lowShield,shield,(since-.39f)/.2f);
-   if(since<.44f)power=before.power;
   }
   string side=own?"0":"1";
   int trail=since>0&&since<.39f&&before.hp>hp?before.hp:0;
   LifeBar(own,x,y,hp,trail);
   Picture("heart"+side,x-1,y-1,34,34);
   T(x+39,y+5,98,22,hp+" / 80",14,own&&hp>57?"35190C":Paper);
+  MeterGlow(x+68,y+36,powerLight);
+  MeterGlow(x+111,y+36,shieldLight);
   Picture("bolt0",x+45,y+27,15,19);
-  T(x+60,y+25,23,22,power.ToString(),15,Paper,true);
+  T(x+60,y+25,23,22,power.ToString(),15+(int)(3*powerLight),Paper,true);
   Picture("shield"+side,x+88,y+27,17,19);
-  T(x+104,y+25,23,22,shield.ToString(),15,Paper,true);
+  T(x+104,y+25,23,22,shield.ToString(),15+(int)(3*shieldLight),Paper,true);
+ }
+ void MeterGlow(float x,float y,float intensity){
+  if(intensity<=.01f)return;
+  AwardOpacity(.65f*intensity);
+  Picture("glow",x-25,y-15,50,30);
+  AwardOpacity(1);
  }
  protected virtual void LifeBar(bool own,float x,float y,int health,int trail){}
  protected virtual void TitleSlip(float x,float y,float w,float h)=>Picture("slip",x,y,w,h);
@@ -106,7 +124,8 @@ public abstract partial class GameScreen {
     if(game.result<=0)ShieldFlash(me,mineBefore,109,HeroTargetY,age-StrikeAt);
    }
   }
-  Health(pip,209,107);Health(me,24,253+HeroDrop);
+  int room=Finished?(int)(8*RollEase(FinaleAge/.3f)):0;
+  Health(pip,209,107-room);Health(me,24,253+HeroDrop-room);
  }
  void ShieldFlash(Mage p,BeforeClash before,float x,float y,float t){
   int blocked=p.absorbed-before.absorbed;
@@ -235,6 +254,12 @@ public abstract partial class GameScreen {
   Tap(330,17,50,51,()=>{back="field";Go("help");});
   Scroll(pip,23,132,127,83);
   Scroll(me,247,329+PlayerDrop,131,86);
+  if(page=="field"&&reward!=null){
+   if(reward.player.Awarded&&time-rewardAt<1.8f)
+    Ascension(time-rewardAt,reward.player.Completed);
+   RewardChanges(reward.player,true,time-rewardAt,false);
+   RewardChanges(reward.bot,false,time-rewardAt,false);
+  }
   Row(me);
   Pile(336,431+PlayerDrop,me);
  }
@@ -271,37 +296,61 @@ public abstract partial class GameScreen {
    }
    Tap(277,764+PlayerDrop,51,51,()=>Prepare(play.prepare,other));
   }
-  if(me.Legal(play,game.turn)){
+  if(!me.Legal(play,game.turn))castSchool=-1;
+  else{
    bool switchable=play.prepare!=null&&play.prepare.card.NextColour(play.into)!=play.into;
    int left=switchable?19:56,width=switchable?256:288;
    int total=game.PreviewAttack(me,play.cast,play.colour,play);
-   Button(left,762+PlayerDrop,width,53,"Cast",Clash,true,20,(cx,cy,scale)=>{
-    float start=cx-(width*.5f-35)*scale;
-    T(start,cy-15,44*scale,30,"Cast",18,Ink,true);
-    Box(start+49*scale,cy-10,1.3f,20,"86441B",1);
-    T(start+54*scale,cy-15,(width-173)*scale,30,play.cast?.card.name??"No spell",17,Ink,true);
-    AttackSeal(cx+(width*.5f-57)*scale,cy,total,scale);
-   });
+   CastButton(left,width,total);
    if(dragged==null){
     float x=SlotX(play.colour)-25;
     Picture("glow",x-21,448+PlayerDrop,42,42);
     Picture("bolt0",x-10,456+PlayerDrop,20,26);
-    if(mouseX>=left&&mouseX<left+width&&mouseY>=762+PlayerDrop&&mouseY<815+PlayerDrop){
-     float age=(time*1.8f)%1;
-     for(int i=0;i<7;i++){
-      float t=(age+i*.143f)%1;
-      Fragment(play.colour,left+19+(width-38)*t,761+PlayerDrop-6*Wave(t*3.14159f),1.8f*Wave(t*3.14159f),i*40+age*180);
-     }
-    }
    }
   }
   FloatingPage();
+ }
+ int castSchool=-1;
+ float castBegan,castLast,castOver,castPress;
+ protected virtual void CastMagic(int school,float cx,float cy,float width,float height,float strength,float age){}
+ protected virtual void CastFace(int school,float cx,float cy,float w,float h,float strength,float age)=>
+  Picture("dark",cx-w*.5f,cy-h*.5f,w,h);
+ void CastButton(float left,float width,int attack){
+  const int y=762+PlayerDrop,h=53;
+  bool over=dragged==null&&mouseX>=left&&mouseX<left+width&&mouseY>=y&&mouseY<y+h;
+  Tap(left,y,width,h,Clash);
+  if(castSchool!=play.colour||castLast<started){
+   castSchool=play.colour;
+   castLast=time;
+   castOver=castPress=0;
+  }
+  float dt=Math.Max(0,time-castLast);
+  castLast=time;
+  if(over&&castOver<=0)castBegan=time;
+  castOver=Unit(castOver+dt*(over?4:-5.6f));
+  castPress=Unit(castPress+dt*(over&&pointerDown?12:-9));
+  float strength=EaseBook(castOver),press=EaseBook(castPress);
+  float age=Math.Max(0,time-castBegan);
+  float k=1+.032f*strength-.054f*press;
+  float cx=left+width*.5f,cy=y+h*.5f-2*strength+3*press,w=width*k,height=h*k;
+  Picture("shadow",cx-w*.52f,cy-height*.23f,w*1.04f,height*.94f);
+  if(strength>0){
+   CastMagic(castSchool,cx,cy,w,height,strength,age);
+   if(castSchool==1)CastVines(cx,cy,w,height,strength,age,false);
+  }
+  CastFace(castSchool,cx,cy,w,height,strength,age);
+  if(strength>0&&castSchool==1)CastVines(cx,cy,w,height,strength,age,true);
+  float start=cx-(width*.5f-35)*k;
+  T(start,cy-15,44*k,30,"Cast",18,Paper,true);
+  Box(start+49*k,cy-10,1.3f,20,"B3FAE5BF",1);
+  T(start+54*k,cy-15,(width-173)*k,30,play.cast?.card.name??NoSpell,17,Paper,true);
+  AttackSeal(cx+(width*.5f-57)*k,cy,attack,k);
  }
  protected virtual void PlayClash(int outcome,int colour,bool blocked){}
  void Clash(){
   mineBefore=new BeforeClash(me);pipBefore=new BeforeClash(pip);
   delta=me.hp;botDelta=pip.hp;
-  game.Resolve(play,enemy);delta=me.hp-delta;botDelta=pip.hp-botDelta;
+  game.BeginClash(play,enemy);delta=me.hp-delta;botDelta=pip.hp-botDelta;
   impactTime=time+StrikeAt;
   Go("clash");PlayClash(game.result,game.result<0?enemy.colour:play.colour,me.absorbed>mineBefore.absorbed||pip.absorbed>pipBefore.absorbed);
  }

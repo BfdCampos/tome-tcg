@@ -119,7 +119,7 @@ Shader "Tome/Cover" {
      material+=shine*float3(.28,.42,.49);
     }else if(_Part>1.5){
      float v=i.uv.y;
-     float sheet=sin(v*34+.54*sin(i.uv.x*109));
+     float sheet=sin(v*41+.54*sin(i.uv.x*109));
      float occlusion=smoothstep(0,.16,min(v,1-v));
      material=lerp(float3(.48,.26,.117),float3(1,.844,.54),.28+.68*occlusion);
      material*=.89+.21*sheet+.07*wear;

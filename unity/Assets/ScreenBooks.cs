@@ -66,6 +66,9 @@ public abstract partial class GameScreen {
             for(int id=0;id<6;id++){
                 if(InsideSlot(id,mouseX,mouseY)){target=id;break;}
             }
+            // The pointer may already be resting on a cover when the recap
+            // clears. A click still opens it, but passive hover can wait.
+            if(reward!=null&&(reward.player.Awarded||reward.bot.Awarded)&&time-rewardAt<1.42f)target=-1;
             if(target!=dismissed) dismissed=-1;
             if(target==dismissed) target=-1;
             // Bridge the air between a cover and its open pages. A player

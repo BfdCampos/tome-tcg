@@ -61,12 +61,17 @@ public sealed class SideRecord {
 public sealed class ClashRecord {
  public readonly int turn,result;
  public readonly SideRecord player,bot;
- public readonly string[] events;
+ public string[] events {get;private set;}
  internal ClashRecord(Match game,SideRecord player,SideRecord bot){
   turn=game.turn;
   result=game.result;
   this.player=player;
   this.bot=bot;
+  Update(game);
+ }
+ // The recap and the journal share one entry. Refresh its final totals
+ // when rewards are applied, leaving the original attack snapshots intact.
+ internal void Update(Match game){
   player.Finish(game.player);
   bot.Finish(game.bot);
   events=game.events.ToArray();

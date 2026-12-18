@@ -3,17 +3,19 @@ using System;
 namespace Tome {
 public abstract partial class GameScreen {
     ClashRecord reward;
-    float rewardAt,impactTime;
+    float rewardAt,impactTime,rewardHiddenAt=-1;
     protected virtual void QuestCue(bool complete){}
     protected virtual void AwardOpacity(float alpha){}
+    protected virtual void Ascension(float age,bool complete){}
 
     // Reveal rewards once, after the clash. Both the timer and Skip use Next.
     // A lethal hit has no next turn, so the result screen owns that cue.
     void BeginAwards(){
-        if(game.history.Count==0){reward=null;return;}
+        if(game.history.Count==0){reward=null;rewardHiddenAt=-1;return;}
         var last=game.history[game.history.Count-1];
         if(reward==last)return;
         reward=last;
+        rewardHiddenAt=-1;
         rewardAt=time;
         if(last.player.Awarded)QuestCue(last.player.Completed);
     }
@@ -46,10 +48,8 @@ public abstract partial class GameScreen {
         ScrollPaper(mine?0:1,cx,cy,w,reveal,facing,next?side.Quest:entry.questBefore,
                     next?side.step:step,false,0,strike);
         RewardBurst(cx,cy,local,mine);
-        RewardChanges(entry,mine,age,false);
         if(mine&&entry.Completed){
             Triumph(302,315,age,extra*.89f);
-            RewardBurst(103,433,age,true,true);
         }
         return true;
     }
@@ -61,6 +61,7 @@ public abstract partial class GameScreen {
         if(!reward.player.Awarded)return;
         float age=time-rewardAt;
         var entry=reward.player;
+        if(age<1.8f)Ascension(age,entry.Completed);
         int step=entry.Completed?QuestBook.Get(entry.questBefore).tasks.Count-1:entry.stepAfter-1;
         ScrollPaper(0,291,614,163,RollEase(age/.25f),0,entry.questBefore,step,false,0,RollEase((age-.2f)/.3f));
         if(entry.Completed)Triumph(108,614,age,0);
@@ -96,24 +97,35 @@ public abstract partial class GameScreen {
     }
 
     void RewardChanges(SideRecord side,bool mine,float age,bool final){
-        if(age>1.58f)return;
-        float x=mine?108:206,y=mine?251:166;
-        if(final){x=mine?108:291;y=565;}
-        bool pair=side.questPower!=0&&side.questShield!=0;
-        // The rival has a narrow pocket alongside the scroll. Stack there.
-        float dx=pair&&(mine||final)?34:0,dy=pair&&dx==0?14:0;
-        StatChange(x-dx,y-dy,"bolt0",side.questPower,age-.10f,true,mine?1:.88f);
-        StatChange(x+dx,y+dy,mine?"shield0":"shield1",side.questShield,age-.19f,true,mine?1:.88f);
+        if(age>2.4f)return;
+        int power=side.powerAfter-side.powerBefore;
+        int loss=final?0:side.blocked;
+        int gain=final?side.questShield:side.shieldAfter-side.shieldBefore+loss;
+        int n=(power!=0?1:0)+(loss!=0?1:0)+(gain!=0?1:0);
+        if(n==0)return;
+        // The rival has a narrow pocket beside the scroll. Stack there.
+        float dx=mine||final?Math.Min(66,176f/n):0;
+        float dy=dx==0?25:0;
+        float x=(mine?108:final?291:198)-(n-1)*dx*.5f;
+        float y=(final?558:mine?245:166)-(n-1)*dy*.5f;
+        void Show(string icon,int amount,float delay){
+            if(amount==0)return;
+            StatChange(x,y,icon,amount,age-delay,true,dx==0?.78f:n==3?.88f:1);
+            x+=dx;y+=dy;
+        }
+        Show(mine?"shield0":"shield1",-loss,0);
+        Show("bolt0",power,.06f);
+        Show(mine?"shield0":"shield1",gain,.13f);
     }
 
     void StatChange(float x,float y,string icon,int amount,float age,bool fleeting,float scale){
         if(amount==0||age<0)return;
         float rise=1-(float)Math.Pow(1-Unit(age/.64f),3);
-        float fade=fleeting?RollEase((age-1.01f)/.35f):0;
+        float fade=fleeting?RollEase((age-1.31f)/.88f):0;
         if(fade>=1)return;
         float pulse=Wave((float)Math.PI*Unit(age/.35f));
         float size=scale*(1+.15f*pulse);
-        y+=(fleeting?29:17)*(1-rise)-fade*12;
+        y+=fleeting?34*(1-Unit(age/2.19f))-fade*10:17*(1-rise);
         AwardOpacity((1-fade)*RollEase(age/.085f));
         if(age<.47f){
             float r=(fleeting?48:33)*Wave((float)Math.PI*age/.47f);
@@ -142,15 +154,15 @@ public abstract partial class GameScreen {
         AwardOpacity(1);
     }
 
-    void RewardBurst(float x,float y,float age,bool mine,bool large=false){
+    void RewardBurst(float x,float y,float age,bool mine){
         if(age>1.35f)return;
-        int count=large?23:11;
+        const int count=11;
         for(int i=0;i<count;i++){
-            float t=Unit((age-.046f*(i%5))/(large?1.14f:.83f));
+            float t=Unit((age-.046f*(i%5))/.83f);
             if(t<=0||t>=1)continue;
             float a=2.4f*i;
-            float d=(large?72:53)+22*(1-(1-t)*(1-t));
-            float px=x+Wave(a)*d,py=y+.65f*Wave(a+1.57f)*d-(large?94:23)*t;
+            float d=53+22*(1-(1-t)*(1-t));
+            float px=x+Wave(a)*d,py=y+.65f*Wave(a+1.57f)*d-23*t;
             float r=Wave(t*3.14159f)*(2+i%4);
             float angle=45+90*t;
             Rotate(angle,px,py);

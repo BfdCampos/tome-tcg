@@ -286,6 +286,14 @@ class TestScreen:GameScreen {
  protected override void QuestCue(bool complete)=>questCues.Add(complete);
  readonly System.Collections.Generic.List<(float x,float y,float size,float angle,float tilt,bool rival,int printed)> leaves=new();
  readonly System.Collections.Generic.List<(int colour,bool rival)> magic=new();
+ float castStrength;
+ protected override void CastMagic(int school,float cx,float cy,float width,float height,float strength,float age){
+  if(!ReadyToCast||school!=TestMove.colour||school is <0 or >2||castStrength>0||
+     !float.IsFinite(cx+cy+width+height+strength+age)||strength<=0||strength>1||age<0||
+     width<=0||height<=0||Math.Abs(cx-200)>width/2||Math.Abs(cy-CastY)>height/2)
+   throw new Exception("Invalid or duplicate elemental Cast preview");
+  castStrength=strength;
+ }
  protected override void OpeningMagic(int colour,float x,float y,float size,float progress,float spread,float angle){
   if(size<=0||!float.IsFinite(size)||!float.IsFinite(x)||!float.IsFinite(y))
    throw new Exception("Invalid tome opening effect");
@@ -402,6 +410,7 @@ class TestScreen:GameScreen {
  void Press(float x,float y,float elapsed=2){
   rivalBacks=0;
   timerWidth=0;
+  castStrength=0;
   bookFocus=0;
   litSockets.Clear();
   badges.Clear();ribbons.Clear();infusions.Clear();
@@ -744,7 +753,7 @@ class TestScreen:GameScreen {
     throw new Exception($"Unexpected {(mine?"player":"Pip")} tome {c} title or modifier: {string.Join(", ",text)}");
   }
  }
- void CheckLog(){
+ void CheckLog(Action inspect=null){
   bool Has(string label)=>labels.Any(l=>l.text==label);
   void CheckPage(int start){
    var records=TestHistory.Reverse().Skip(start).Take(3).ToList();
@@ -777,6 +786,7 @@ class TestScreen:GameScreen {
   Read(200,188);
   if(TestScreenName!="journal"||!Has("Turn "+record.turn)||!Has(record.events[0]))
    throw new Exception("Battle log did not show the correct turn breakdown");
+  inspect?.Invoke();
   Read(61,48);
   CheckPage(offset);
   if(offset>0){
@@ -808,11 +818,67 @@ class TestScreen:GameScreen {
   }
   Console.WriteLine("Recap tap guard, skip, and timed advance passed.");
  }
+ void CheckPendingRewards(){
+  foreach(string exit in new[]{"timer","skip recap","skip clash"}){
+   SetUpCastChoice();
+   GiveFirstBlood(false,false);
+   SetUpRewardHit(false);
+   var hero=TestMatch.player;
+   var rival=TestMatch.bot;
+   int mine=hero.deck.Count,theirs=rival.deck.Count;
+   questCues.Clear();
+   Press(80,TomeY);
+   Press(200,610,.45f);
+   Press(200,CastY);
+   var record=TestHistory.Single();
+   void Inspect(bool paid){
+    int draws=paid?1:0;
+    if(TestMatch.AwaitingRewards==paid||TestTurn!=1+draws||hero.deck.Count!=mine-draws||
+       rival.deck.Count!=theirs-draws||TestHistory.Single()!=record||record.turn!=1)
+     throw new Exception($"Turn, draw or record changed at the wrong time during {exit} / {TestScreenName}");
+    // Stoneskin grants two shield immediately. Trial by Fire adds five only on exit.
+    if((hero.Quest,hero.step,hero.power)!=(0,draws,paid?12:10)||
+       (rival.Quest,rival.step,rival.power,rival.shield)!=(paid?(-1,0,15,7):(1,2,10,2)))
+     throw new Exception($"Quest state out of sync during {exit} / {TestScreenName}");
+    var a=record.player;var b=record.bot;
+    if(a.Awarded!=paid||b.Completed!=paid||a.powerAfter!=hero.power||b.powerAfter!=rival.power||
+       b.shieldAfter!=rival.shield||a.stepAfter!=hero.step||b.questAfter!=rival.Quest||
+       (a.questPower,b.questPower,b.questShield)!=(paid?(2,5,5):(0,0,0))||
+       record.events.Count(e=>e.Contains("Win a clash")||e.Contains("Reach 10 HP"))!=2*draws||
+       !record.events.SequenceEqual(TestMatch.events)||(!paid&&questCues.Count!=0))
+     throw new Exception($"Quest history or cue out of sync during {exit} / {TestScreenName}");
+   }
+   Inspect(false);
+   Press(-1,-1,1.85f);
+   Inspect(false);
+   if(exit!="skip clash"){
+    Press(-1,-1,.4f);
+    if(TestScreenName!="result")throw new Exception("Expected nonlethal recap");
+    Inspect(false);
+    CheckLog(()=>Inspect(false));
+    Inspect(false);
+   }
+   if(exit=="timer")Press(-1,-1,.1f);
+   else Press(200,CastY,.01f);
+   if(TestScreenName!="field")throw new Exception("Expected return to field after "+exit);
+   Inspect(true);
+   Press(-1,-1,3);
+   Inspect(true);
+   if(!questCues.SequenceEqual(new[]{false}))throw new Exception("Expected exactly one task cue");
+  }
+  Console.WriteLine("Quest stats, log and next draw wait for Skip or recap timeout and settle once.");
+ }
  bool HasChange(string icon,string amount)=>labels.Any(l=>l.text==amount&&
   pictures.Any(pic=>pic.asset==icon&&l.cx>pic.cx&&l.cx-pic.cx<48&&Math.Abs(pic.cy-l.y-14)<16));
  void RequireChange(string icon,string amount){
   if(!HasChange(icon,amount))
    throw new Exception($"Missing {icon} {amount} during {TestScreenName}: {string.Join(", ",labels.Select(l=>l.text))}");
+ }
+ int MeterReading(bool mine,bool shield=false){
+  // Read only the figure on the permanent leather tray, not the floating gain.
+  float x=(mine?24:209)+(shield?115.5f:71.5f),y=mine?278+HeroDrop:132;
+  if(Finished&&TestScreenName=="result")y-=8;
+  return int.Parse(labels.Single(l=>Math.Abs(l.cx-x)<1&&Math.Abs(l.y-y)<1).text);
  }
  void CheckStatChanges(){
   foreach(bool healing in new[]{false,true}){
@@ -829,16 +895,33 @@ class TestScreen:GameScreen {
     if(labels.Any(l=>l.text=="+5"))throw new Exception("Quest reward included in combat readout");
    }
    CheckHit();
+   if(MeterReading(false,true)!=(healing?8:3))throw new Exception("Shield counter changed during impact");
    Press(-1,-1,.12f);
    Press(-1,-1,.04f);
    CheckHit();
    Press(200,CastY,.02f);
-   Press(-1,-1,.53f);
+   Press(-1,-1,.35f);
+   if(TestScreenName!="field"||MeterReading(false,true)!=(healing?8:3)||MeterReading(false)!=10)
+    throw new Exception("Field counters did not hold their pre-clash values during the announcement");
+   RequireChange("shield1",healing?"-8":"-3");
    if(!healing){
     RequireChange("bolt0","+5");
-    RequireChange("shield1","+5");
-    if(HasChange("shield1","+2"))throw new Exception("Award replayed Stoneskin's shield gain");
+    RequireChange("shield1","+7"); // Both Stoneskin and the Trial reward.
    }
+   Press(-1,-1,.50f);
+   int shieldMid=MeterReading(false,true);
+   if(healing?shieldMid<=0||shieldMid>=8:shieldMid!=0)
+    throw new Exception("Shield should count down and reach zero before any refill");
+   if(!healing&&MeterReading(false) is <11 or >14)throw new Exception("Rival power skipped the count-up");
+   Press(-1,-1,.27f);
+   if(!healing&&MeterReading(false,true) is <1 or >6)
+    throw new Exception("Shield refill skipped its count-up");
+   Press(-1,-1,.58f);
+   if(MeterReading(false,true)!=(healing?0:7)||MeterReading(false)!=(healing?10:15))
+    throw new Exception("Rival meters did not settle at the actual post-clash values");
+   Press(-1,-1,.80f);
+   if(HasChange("shield1",healing?"-8":"-3")||HasChange("shield1","+7")||HasChange("bolt0","+5"))
+    throw new Exception("A signed change remained visible after the meters settled");
   }
   Console.WriteLine("Shield consumption, healing, spell and quest gains have distinct signed readouts.");
  }
@@ -853,6 +936,8 @@ class TestScreen:GameScreen {
    Press(200,CastY);
    Press(-1,-1,.15f);
    if(questCues.Count!=0)throw new Exception("Quest cue spoiled the clash");
+   if(final&&(!TestMatch.AwaitingRewards||TestMatch.player.power!=10||TestHistory.Single().player.Awarded))
+    throw new Exception("Lethal hit paid out before the final result");
    Press(200,CastY,.1f);
    Press(-1,-1,.05f);
    if(TestScreenName!=(final?"result":"field"))throw new Exception("Quest animation interrupted Skip");
@@ -877,10 +962,28 @@ class TestScreen:GameScreen {
    throw new Exception("Pip's task must not play a player reward cue");
   foreach(bool final in new[]{false,true}){
    Earn(true,final);
-   Press(-1,-1,.5f);
+   Press(-1,-1,.30f); // Earn has already shown the first 50 ms.
    RequireChange("bolt0","+5");
-   Press(-1,-1,1.5f);
-   if(final)CheckLog();
+   if(final){
+    void CheckLethal(){
+     if(TestMatch.AwaitingRewards||TestTurn!=1||TestMatch.player.power!=15||
+        !TestHistory.Single().player.Completed||TestHistory.Single().player.questPower!=5)
+      throw new Exception("Final result must settle the quest once without starting another turn");
+    }
+    CheckLethal();
+    CheckLog(CheckLethal);
+    CheckLethal();
+   }
+   else{
+    if(MeterReading(true)!=10)throw new Exception("Power rose before the reward announcement");
+    Press(-1,-1,.50f);
+    if(MeterReading(true) is <11 or >14)throw new Exception("Power did not animate through intermediate values");
+    Press(-1,-1,.85f);
+    if(MeterReading(true)!=15)throw new Exception("Power did not settle at 15");
+    Press(-1,-1,.80f);
+    if(HasChange("bolt0","+5")||MeterReading(true)!=15)
+     throw new Exception("The power reward should fade, leaving the updated meter");
+   }
    if(!questCues.SequenceEqual(new[]{true}))throw new Exception("Expected one quest completion cue");
   }
   Console.WriteLine("Quest strike, roll-up and player-only reward cues passed.");
@@ -1048,6 +1151,48 @@ class TestScreen:GameScreen {
   }
   Console.WriteLine("Zero/three-bookmark creation, all eight masks, colour legality and stable badge order passed.");
  }
+ void CheckCastPreview(){
+  foreach(int school in new[]{0,1,2}){
+   SetUpCastChoice();
+   Point(200,CastY,.3f);
+   Point(80+school*120,TomeY,.05f,true);
+   Point(200,610,.45f,true);
+   Point(-1,-1,.42f);
+   void Pending(){
+    if(TestScreenName!="field"||TestMove.colour!=school||!ReadyToCast||TestHistory.Count!=0||TestTurn!=1)
+     throw new Exception("Cast preview changed or committed the selected attack");
+   }
+   Pending();
+   if(castStrength!=0)throw new Exception("Cast preview appeared without a pointer");
+   void Sample(bool over,int frames){
+    for(int i=0;i<frames;i++){
+     Point(over?200:-1,over?CastY:-1,.025f);
+     Pending();
+    }
+   }
+   Sample(true,5);
+   if(castStrength<=0||castStrength>=1)throw new Exception("Cast hover did not build gradually");
+   Sample(true,7);
+   if(castStrength<.99f)throw new Exception("Cast hover did not reach full strength");
+   Sample(false,3);
+   if(castStrength<=0||castStrength>=1)throw new Exception("Cast hover did not fade gradually");
+   Sample(false,6);
+   if(castStrength!=0)throw new Exception("Cast hover persisted off the button");
+   // A touch starts cold, without the preceding mouse hover on desktop.
+   Grab(200,CastY);
+   pointerDown=true;
+   Sample(true,20);
+   if(castStrength<.99f)throw new Exception("Held Cast did not sustain the elemental preview");
+   pointerDown=false;
+   if(Drop(200,CastY))throw new Exception("Cast press was mistaken for a drag");
+   Point(200,CastY,.02f,true);
+   if(TestScreenName!="clash"||TestHistory.Count!=1||TestHistory.Single().player.colour!=school)
+    throw new Exception("Releasing Cast did not resolve the selected attack exactly once");
+   Point(200,CastY,.05f);
+   if(castStrength!=0)throw new Exception("Elemental preview leaked onto Skip");
+  }
+  Console.WriteLine("Cast hover, fade, hold and release passed for all three schools.");
+ }
  void CheckDeliberateCast(){
   void CheckPrinted(params string[] expected){
    var spells=cardTitles.Zip(pages).Where(p=>p.Second.y<500).OrderBy(p=>p.Second.x).ToArray();
@@ -1103,7 +1248,7 @@ class TestScreen:GameScreen {
     throw new Exception("Explicit cast choice did not preserve the queued page");
    var queued=TestHandPage;
    Press(200,CastY);
-   if(TestScreenName!="clash"||TestTurn!=2||TestDamage!=damage||Learned(true,0)!=3||
+   if(TestScreenName!="clash"||TestTurn!=1||TestDamage!=damage||Learned(true,0)!=3||
       !TestLearned(queued)||TestRedTop!=(choice??queued))
     throw new Exception("Learning and chosen attack did not resolve together");
   }
@@ -1618,7 +1763,9 @@ class TestScreen:GameScreen {
   Console.WriteLine("Learned and queued spell counts, signed slips, hidden rival backs, log and rematch passed.");
   Console.WriteLine("Create, deck swap, and duel via screen controls passed.");
   CheckDeliberateCast();
+  CheckCastPreview();
   CheckRecapTiming();
+  CheckPendingRewards();
   CheckQuestRewards();
   CheckStatChanges();
   CheckSkip();
@@ -1687,6 +1834,7 @@ namespace Tome {
   protected bool TestLearned(Spell s)=>me.books[0].Contains(s)&&!me.hand.Contains(s);
   protected Move TestMove=>play;
   protected int TestTurn=>game.turn;
+  protected Match TestMatch=>game;
   protected int TestDamage=>pip.lost;
   protected string[] TestRuleLines(int effect)=>faceRules[effect];
   protected bool ReadyToCast=>me.Legal(play,game.turn);

@@ -4,9 +4,13 @@ using static UnityEngine.Mathf;
 
 // Procedural cloth, leather and metal. Each transform is a joint, and all
 // surface positions are expressed in the coordinate system of that joint.
-public class WizardModel {
+public partial class WizardModel {
     public Transform hand;
     readonly bool hero,wildflower,meadow;
+    readonly Transform root;
+    readonly Vector3 restPosition;
+    readonly Quaternion restRotation;
+    readonly Transform[] feet=new Transform[2];
     readonly Transform torso, head, hat, arm, freeArm, tails, eyes;
     readonly string coat, lining, scarf, trim, crown;
     const string Skin="FFE6C2", Hair="FFF3D5", Leather="834535", Boot="46263A",
@@ -74,6 +78,9 @@ public class WizardModel {
     }
     public WizardModel(Transform parent,bool hero,WizardHat headwear,WizardOutfit outfit){
         this.hero=hero;
+        root=parent;
+        restPosition=root.localPosition;
+        restRotation=root.localRotation;
         wildflower=headwear==WizardHat.Wildflower;
         meadow=outfit==WizardOutfit.Meadow;
         coat=meadow?"245364":"403556";
@@ -99,6 +106,7 @@ public class WizardModel {
     }
     void Leg(Transform root,int s){
         var leg=Joint(root,"Footwork",P(s*.398f,0,0));
+        feet[s<0?0:1]=leg;
         leg.localScale=P(1.14f,1.02f,1.13f);
         leg.localEulerAngles=P(0,-s*18,0);
         Oval(leg,"2E2338",P(0,.054f,-.064f),P(.125f,.052f,.217f));
@@ -167,13 +175,14 @@ public class WizardModel {
         Oval(torso,coat,P(0,.405f,0),P(.343f,.196f,.292f));
     }
     void Face(){
+        neutralMouth=Joint(head,"Mouth",Vector3.zero);
         Oval(head,Skin,P(0,-.024f,0),P(.494f,.381f,.434f),0,40);
         for(int s=-1;s<=1;s+=2){
             Oval(eyes,"52142A",P(s*.159f,0,.027f),P(.051f,.088f,.036f),s*6);
             Oval(eyes,"A53C1B",P(s*.159f,-.032f,-.002f),P(.038f,.048f,.011f),s*6);
             Oval(eyes,"FFFFE8",P(s*.159f-.011f,.033f,-.008f),P(.016f,.018f,.009f));
             Oval(head,"FF9B65",P(s*.244f,-.15f,-.353f),P(.067f,.046f,.032f),s*12);
-            Sweep(head,"932E24",P(0,-.151f,-.424f),P(s*.037f,-.178f,-.422f),P(s*.065f,-.146f,-.413f),.008f,.011f,.004f);
+            Sweep(neutralMouth,"932E24",P(0,-.151f,-.424f),P(s*.037f,-.178f,-.422f),P(s*.065f,-.146f,-.413f),.008f,.011f,.004f);
             Sweep(head,Hair,P(s*.323f,.067f,0),P(s*.445f,-.174f,-.101f),P(s*.643f,-.121f,-.09f),.087f,.147f,0,1.29f);
             Sweep(head,"F2C2A1",P(s*.37f,.059f,-.127f),P(s*.489f,-.171f,-.14f),P(s*.557f,-.219f,-.2f),.11f,.088f,.001f);
             Sweep(head,Hair,P(s*.37f,.14f,-.181f),P(s*.402f,-.081f,-.209f),P(s*.564f,-.081f,-.187f),.12f,.088f,.001f);
@@ -290,6 +299,10 @@ public class WizardModel {
     }
     static float RoundPower(float x)=>Sign(x)*Pow(Abs(x),.48f);
     public void Pose(float clock,float charge,float release,float hurt){
+        root.localPosition=restPosition;
+        root.localRotation=restRotation;
+        SetFeet(0,0);
+        Expression(-1,0);
         float breath=Sin(clock*2.62f)*(1-.92f*release);
         torso.localPosition=P(.021f*breath+.067f*charge-.038f*release+.08f*hurt,
                               .58f+.019f*breath-.038f*charge,-.05f*release);
@@ -302,6 +315,87 @@ public class WizardModel {
         freeArm.localRotation=Quaternion.Euler(0,-19*release+20*charge,-8+6*breath-24*charge+22*release);
         tails.localRotation=Quaternion.Euler(0,11*Sin(clock*3.3f),-12+6*Sin(clock*3.85f)+16*release+8*charge);
         eyes.localScale=P(1,Max(.086f,1-hurt-Clamp01((Sin(clock*1.7f)-.993f)*160)),1);
+    }
+
+    void SetFeet(float lift,float kick){
+        for(int i=0;i<2;i++){
+            int s=i==0?-1:1;
+            feet[i].localPosition=P(s*(.398f+.054f*lift),lift*.045f,.092f*s*kick);
+            feet[i].localRotation=Quaternion.Euler(15*s*kick,-s*18,9*s*lift);
+        }
+    }
+
+    // A complete reaction is sampled from elapsed seconds so that skipping
+    // the clash, pausing, or dwelling on the result needs no animation state.
+    public void React(float age,int result){
+        float Ease(float start,float duration)=>SmoothStep(0,1,(age-start)/duration);
+        float Hop(float start,float duration){
+            float t=Clamp01((age-start)/duration);
+            return 4*t*(1-t);
+        }
+        float turn=Ease(0,hero?.36f:.21f);
+        float pivot=Sin(PI*turn);
+        float pose=Ease(.08f,.33f);
+        float breath=Sin(age*2.8f);
+        float pitch=0,roll=0,crouch=0,chin=7,nod=0;
+        float casting=15,free=-46,grip=25,flutter=0;
+        float jump=0;
+        root.localRotation=restRotation*Quaternion.Euler(0,turn*(hero?138:-18),0);
+        if(result>0){
+            // A squat, two asymmetric leaps and a softer second landing.
+            float first=Hop(.34f,.42f),second=Hop(.84f,.34f);
+            float bounce=first+.73f*second;
+            float land=Hop(.72f,.14f)+.74f*Hop(1.15f,.18f);
+            float pump=Ease(.25f,.21f)-.54f*Ease(1.19f,.26f);
+            jump=.265f*bounce;
+            SetFeet(bounce,first-second);
+            crouch=.095f*Hop(.11f,.24f)+.074f*land;
+            roll=6*(second-first)+2.7f*breath;
+            pitch=3*bounce-8*land;
+            chin=8+4*bounce;
+            nod=4.5f*Sin(age*5.2f);
+            casting=8-32*pump-12*bounce+6*land;
+            free=-28+64*pump+17*bounce+8*Sin(age*8);
+            grip=33+9*bounce+4*breath;
+            flutter=19*bounce-12*land;
+        }else if(result<0){
+            // Shoulders sink and shiver. Counter-rotate the head to leave
+            // the eyes visible below the brim even in the deepest slump.
+            float sink=Ease(.22f,.52f);
+            float tremble=Sin(age*36)*(.34f+.66f*Pow(Max(0,Sin(age*4.1f)),4));
+            pitch=-13*sink+2*breath;
+            roll=(-4+1.7f*tremble)*sink;
+            crouch=(.128f+.012f*breath)*sink;
+            chin=7+1.3f*tremble;
+            nod=6*sink+1.8f*tremble;
+            casting=36+5*tremble;
+            free=-61+4*tremble;
+            grip=53+2*tremble;
+            flutter=-16*sink;
+        }else{
+            float bow=Ease(.38f,.32f)-Ease(.75f,.42f);
+            pitch=4-19*bow;
+            chin=7-10*bow;
+            crouch=.045f*bow;
+            roll=1.4f*breath;
+            casting=20-8*bow;
+            free=-48+10*bow;
+            grip=24+17*bow;
+            flutter=-9*bow;
+        }
+        root.localPosition=restPosition+P(hero?.10f*turn:0,jump+.046f*pivot,0);
+        torso.localPosition=Vector3.Lerp(torso.localPosition,P(.014f*breath,.58f-crouch+.013f*breath,0),turn);
+        torso.localRotation=Quaternion.Slerp(torso.localRotation,Quaternion.Euler(pitch,0,roll),pose);
+        head.localRotation=Quaternion.Slerp(head.localRotation,Quaternion.Euler(chin-pitch,hero?3:-4,nod),pose);
+        hat.localRotation*=Quaternion.Euler(-flutter*.33f,0,-roll*.51f*pivot-flutter*.32f);
+        tails.localRotation*=Quaternion.Euler(0,31*pivot,flutter*pose);
+        arm.localRotation=Quaternion.Slerp(arm.localRotation,Quaternion.Euler(0,10,casting),pose);
+        freeArm.localRotation=Quaternion.Slerp(freeArm.localRotation,Quaternion.Euler(0,24,free),pose);
+        // Keep the weapon outside the brim. Sweep it low while turning,
+        // then compensate the wrist for the raised or drooping sleeve.
+        float bank=Lerp(32,grip,pose)+(hero?57:0)*pivot;
+        hand.localRotation=Quaternion.Inverse(arm.localRotation)*Quaternion.Euler(0,0,bank);
+        Expression(age,result);
     }
 
     // Solve from shoulder to wrist, then orient the weapon grip. The sleeve

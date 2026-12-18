@@ -10,15 +10,15 @@ Choose **Duel Pip**, pick a quest and mark any starting pages to replace. Each t
 
 1. **Learn a page or skip.** Hover to inspect a page. Tap it to queue it and use **⇄** to switch colours, or drag it to a matching tome. Fire, vines or water appear on the page as you hover over a valid target. An invalid drop returns the page to your hand. The queued page leaves your hand and appears on the tome. Tap the strip marked **×** under that tome to undo, or queue another page to replace it.
 2. **Choose your attack.** Tap one of your tomes to pin it open. Tap a page or its **Choose** button, or use **No spell** for a basic attack. The lightning number previews the total before shields and separate hit effects. A hidden rival page can still change Star Chart’s bonus. You can skip learning by going straight to a tome. Changing the queued page or its colour clears your attack choice.
-3. **Cast.** Check the name and lightning total on the **Cast** button. Tap **Cast** to reveal both moves. Red beats green, green beats blue, and blue beats red. Ties hurt both players. Shields absorb damage before HP.
+3. **Cast.** Check the name and lightning total on the **Cast** button. Hover or hold **Cast** to preview the element, then release on the button to reveal both moves. Red beats green, green beats blue, and blue beats red. Ties hurt both players. Shields absorb damage before HP.
 
-**Skip** replaces **Cast** during the 2.2-second clash and 2.4-second recap. The gold bar above it counts down to the next turn. Tap **Skip** to advance immediately. The turn has already resolved, so skipping keeps the same damage, rewards and log entry. The final result stays until you choose **Home** or **Rematch**.
+**Skip** replaces **Cast** during the 2.2-second clash and 2.4-second recap. The gold bar above it counts down to the next turn. Tap **Skip** to advance immediately. Damage resolves at cast time. Quest progress, rewards and the next draw wait until the recap closes or you skip. The same log entry updates once, even after a trip through the journal. On a lethal hit, the final result handles the last reward. The final result stays until you choose **Home** or **Rematch**.
 
 Open **Battle log** from the duel menu or tap **Log** on a recap. Use **Older** and **Newer** to browse three turns at a time, newest first. Tap a turn to compare spells, learned pages, health, power and shields. **More** and **Previous** page through longer event lists. **Back** returns to the same log page. Leaving the log restarts the recap timer if you opened it there. A new duel clears the log.
 
 Hover over either side’s tomes to open a preview. The board softens behind the book and returns to focus when it closes. Tap a draw pile to briefly show its page count. Each face-down sheet along the top represents one page in Pip’s hand. Hover over the fan or tap it for a brief count. Swipe across an open tome or tap its outer corners to turn the printed pages.
 
-Hover over either quest scroll to turn it towards you. Pip’s scroll has a plum title and wax seal. Tap to bring the scroll to the centre. Completed tasks unroll above the current objective and upcoming tasks below it. Tap outside to roll it back up. When you complete a task, the reward celebration crosses it out and the scroll rolls shut to change objectives.
+Hover over either quest scroll to turn it towards you. Pip’s scroll has a plum title and wax seal. Tap to bring the scroll to the centre. Completed tasks unroll above the current objective and upcoming tasks below it. Tap outside to roll it back up. Completing a task crosses it out as the scroll rolls to the next objective. Signed changes linger while the shield and lightning meters count to their new values. Finishing a whole quest triggers rising gold rings and a short fanfare.
 
 On your own scroll, **Abandon quest** requires confirmation and uses your learning action. Reopen the scroll and choose **Keep quest** to undo before casting.
 
@@ -51,11 +51,13 @@ The build script stages Unity files under local app data to keep generated Unity
 
 ## Visual checks
 
-Run `.\Tome.exe -tomeTest` from the build folder for an automated duel. Use `.\Tome.exe -gallery` to capture the opening flow through turn one. Add a flag to `-gallery` for extra previews. Screenshots go beside the executable.
+Run `.\Tome.exe -tomeTest` from the build folder for an automated duel. Keep the window visible so Unity processes input and renders each capture. Use `.\Tome.exe -gallery` to capture the opening flow through turn one. Add a flag to `-gallery` for extra previews. Screenshots go beside the executable.
 
 | Flag | Preview |
 | --- | --- |
 | `-sleeveCheck` | Plain, Sun and Moon finishes together in `sleeves.png` without saving changes |
+| `-finaleCheck` | Victory, draw and defeat reactions |
+| `-castCheck` | Neutral Cast, elemental hover and press states |
 | `-gridCheck` | Deck before and after a scroll |
 | `-leafCheck` | Rival hand count, printed pages, corner curl and page turn |
 | `-choiceCheck` | Fireball, hover, selected attack, No spell and the matching recap |

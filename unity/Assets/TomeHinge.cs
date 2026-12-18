@@ -90,15 +90,16 @@ public sealed class TomeHinge {
             root.localRotation=Quaternion.Euler(pitch,0,0);
             root.localPosition=new Vector3(-Fold,.073f*(1-opening),0);
             // Z moves from the front board to the middle of the binding.
-            hinge.localPosition=new Vector3(Fold,0,-.288f*(1-turn));
+            hinge.localPosition=new Vector3(Fold,0,BoundTomeMesh.Depth(-.288f)*(1-turn));
             hinge.localRotation=Quaternion.Euler(0,180*t,0);
             lid.transform.localPosition=-hinge.localPosition;
             leftStack.transform.localScale=new Vector3(1,1,Mathf.Max(.001f,turn));
-            leftStack.transform.localPosition=lid.transform.localPosition+Vector3.forward*(-.236f*(1-turn));
+            leftStack.transform.localPosition=lid.transform.localPosition+Vector3.forward*(BoundTomeMesh.Depth(-.236f)*(1-turn));
             leftStack.gameObject.SetActive(turn>.01f);
-            leftLeaf.transform.localPosition=lid.transform.localPosition+Vector3.forward*(-.234f+.484f*turn);
+            leftLeaf.transform.localPosition=lid.transform.localPosition+Vector3.forward*Mathf.Lerp(
+                BoundTomeMesh.Depth(-.234f),BoundTomeMesh.Depth(.25f),turn);
             leftLeaf.transform.localScale=new Vector3(1,1,turn);
-            rightLeaf.transform.localPosition=Vector3.back*.248f;
+            rightLeaf.transform.localPosition=Vector3.back*BoundTomeMesh.Depth(.248f);
             rightLeaf.transform.localScale=new Vector3(1,1,opening);
             appearance.SetFloat("_School",school);
             appearance.SetFloat("_Count",count);

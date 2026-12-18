@@ -45,23 +45,30 @@ public sealed class DuelAudio {
     }
 
     static AudioClip Reward(bool complete) {
-        // A rising fourth on two tiny bells. Finish the quest with a bigger
-        // answering chord, followed by one high, soft echo.
-        var cue = new Layer(complete ? .98f : .49f);
+        // Both cues start with the familiar rising fourth.
+        var cue = new Layer(complete ? 1.55f : .49f);
         cue.Bell(0, 880, .092f, .23f);
         cue.Tone(.012f, .11f, 880, 1174.66f, .023f, .056f);
         cue.Bell(.105f, 1174.66f, .103f, .37f);
         cue.Tone(.109f, .34f, 587.33f, 587.33f, .046f, .024f);
         if (!complete) return cue.Render("Objective twinkle", .17f);
 
-        cue.Bell(.187f, 1479.98f, .074f, .31f);
-        cue.Air(.215f, .17f, .029f);
-        cue.Tone(.29f, .67f, 293.66f, 293.66f, .088f, .024f);
-        cue.Tone(.30f, .59f, 440, 440, .061f, .019f);
-        cue.Bell(.30f, 587.33f, .085f, .65f);
-        cue.Bell(.316f, 739.99f, .064f, .57f);
-        cue.Bell(.327f, 1760, .061f, .44f);
-        cue.Bell(.468f, 2349.32f, .026f, .42f);
+        // Ascending chimes over a warm string swell. Let the low fifth
+        // resolve to D major as the last objective is crossed out.
+        cue.Ensemble(.012f, .46f, 220, .068f);
+        cue.Ensemble(.055f, .42f, 440, .041f);
+        cue.Bell(.205f, 1479.98f, .076f, .42f);
+        cue.Bell(.314f, 1760, .066f, .46f);
+        cue.Air(.22f, .34f, .028f);
+        cue.Ensemble(.37f, 1.18f, 146.83f, .084f);
+        cue.Ensemble(.39f, 1.14f, 293.66f, .062f);
+        cue.Ensemble(.407f, 1.10f, 369.99f, .053f);
+        cue.Ensemble(.424f, 1.07f, 440, .044f);
+        cue.Bell(.433f, 587.33f, .082f, 1.09f);
+        cue.Bell(.467f, 880, .068f, .98f);
+        cue.Bell(.493f, 1174.66f, .078f, 1.04f);
+        cue.Bell(.695f, 1760, .032f, .73f);
+        cue.Bell(.81f, 2349.32f, .022f, .72f);
         return cue.Render("Quest fanfare", .245f);
     }
 
@@ -141,6 +148,15 @@ public sealed class DuelAudio {
         public void Bell(float start, float pitch, float gain, float length) {
             Tone(start, length, pitch, pitch, gain, .007f);
             Tone(start, length * .61f, pitch * 2.011f, pitch * 2, gain * .27f, .004f);
+        }
+
+        // Slightly detuned voices and staggered attacks soften the chord
+        // beneath the bells. The upper harmonics die away first.
+        public void Ensemble(float start, float length, float pitch, float gain) {
+            Tone(start, length, pitch*.997f, pitch, gain*.66f, .087f);
+            Tone(start+.014f, length-.014f, pitch*1.004f, pitch*1.001f, gain*.48f, .11f);
+            Tone(start, length*.83f, pitch*2, pitch*2, gain*.29f, .058f);
+            Tone(start, length*.64f, pitch*2.996f, pitch*3, gain*.13f, .067f);
         }
 
         // Accelerating tremolo and FM sidebands build pressure while the
