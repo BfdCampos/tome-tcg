@@ -112,6 +112,18 @@ public sealed class TomeApp : MonoBehaviour {
   yield return new WaitForSeconds(.5f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../title.png");
   yield return new WaitForSeconds(.3f);
+  if(Environment.GetCommandLineArgs().Contains("-gridCheck")){
+   ui.testTap=new Vector2(89,640);
+   yield return new WaitForSeconds(.52f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../grid.png");
+   yield return new WaitForSeconds(.2f);
+   ui.LibraryWheel(1.45f);
+   yield return new WaitForSeconds(.78f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../scrolled.png");
+   yield return new WaitForSeconds(.2f);
+   ui.testTap=new Vector2(43,36);
+   yield return new WaitForSeconds(.32f);
+  }
   if(Environment.GetCommandLineArgs().Contains("-sleeveCheck")){
    foreach(var p in new[]{new Vector2(89,640),new Vector2(357,34),new Vector2(43,36),new Vector2(43,36)}){
     ui.testTap=p;
@@ -127,6 +139,82 @@ public sealed class TomeApp : MonoBehaviour {
   ui.testTap=new Vector2(200,752);
   yield return new WaitForSeconds(.6f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../board.png");
+  if(Environment.GetCommandLineArgs().Contains("-leafCheck")){
+   yield return new WaitForSeconds(.2f);
+   ui.checkPointer=new Vector2(201,6);
+   yield return new WaitForSeconds(.33f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../hand-count.png");
+   yield return new WaitForSeconds(.23f);
+   ui.LeafSample();
+   try{
+    ui.checkPointer=new Vector2(-1,-1);
+    ui.testTap=new Vector2(80,560);
+    yield return new WaitForSeconds(.8f);
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../leaves.png");
+    yield return new WaitForSeconds(.24f);
+    ui.checkPointer=new Vector2(355,245);
+    yield return new WaitForSeconds(.25f);
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../curl.png");
+    yield return new WaitForSeconds(.2f);
+    ui.testTap=ui.checkPointer.Value;
+    yield return new WaitUntil(()=>ui.testTap.x<0);
+    float flip=Time.unscaledTime;
+    foreach(int ms in new[]{144,226,285,570}){
+     while(Time.unscaledTime-flip<ms/1000f)yield return null;
+     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../flip-"+ms+".png");
+    }
+    yield return new WaitForSeconds(.22f);
+   }finally{ui.checkPointer=new Vector2(-1,-1);ui.EndAwardSample();}
+  }
+  if(Environment.GetCommandLineArgs().Contains("-choiceCheck")){
+   yield return new WaitForSeconds(.3f);
+   ui.ChoiceSample();
+   try{
+    foreach(var p in new (int x,int y,string file,float wait)[]{
+     (65,728,null,.25f),(80,560,"options",.55f),(-1,0,"hover",.26f),
+     (110,394,"selected",.53f),(80,560,null,.52f),
+     (200,610,"basic",.53f),(200,818,"unarmed",2.38f)
+    }){
+     ui.checkPointer=p.x<0?new Vector2(110,394):new Vector2(-1,-1);
+     ui.testTap=new Vector2(p.x,p.y);
+     yield return new WaitForSeconds(p.wait);
+     if(p.file!=null)ScreenCapture.CaptureScreenshot(Application.dataPath+"/../"+p.file+".png");
+     yield return new WaitForSeconds(.17f);
+    }
+   }finally{ui.EndAwardSample();}
+  }
+  if(Environment.GetCommandLineArgs().Contains("-dropCheck")){
+   yield return new WaitForSeconds(.25f);
+   int school=ui.BeginDropSample();
+   int x=80+120*school;
+   yield return new WaitForSeconds(.4f);
+   ui.Drop(x,530+GameScreen.PlayerDrop);
+   yield return new WaitForSeconds(.58f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../queued.png");
+   yield return new WaitForSeconds(.3f);
+   ui.testTap=new Vector2(x,582+GameScreen.PlayerDrop);
+   yield return new WaitForSeconds(.4f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../restored.png");
+  }
+  if(Environment.GetCommandLineArgs().Contains("-awardCheck")){
+   yield return new WaitForSeconds(.3f);
+   ui.AwardSample();
+   try{
+    yield return new WaitForSeconds(1.04f);
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../versus.png");
+    yield return new WaitForSeconds(1.45f);
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../recap.png");
+    yield return new WaitForSeconds(.22f);
+    ui.testTap=new Vector2(200,818);
+    yield return new WaitUntil(()=>ui.testTap.x<0);
+    float began=Time.unscaledTime;
+    foreach(int ms in new[]{290,520,820,1050,1650}){
+     while(Time.unscaledTime-began<ms/1000f)yield return null;
+     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../award-"+ms+".png");
+    }
+    yield return new WaitForSeconds(.2f);
+   }finally{ui.EndAwardSample();}
+  }
   if(Environment.GetCommandLineArgs().Contains("-journalCheck")){
    yield return new WaitForSeconds(.3f);
    ui.SeedJournal();
@@ -198,7 +286,7 @@ public sealed class TomeApp : MonoBehaviour {
   }
   if(Environment.GetCommandLineArgs().Contains("-elementCheck")){
    foreach(int x in new[]{80,320})
-    yield return StudyOpening(x,530+GameScreen.PlayerDrop,x==80?"flame":"splash",new[]{160,320,490,650});
+    yield return StudyOpening(x,530+GameScreen.PlayerDrop,x==80?"flame":"splash",new[]{160,245,320,490,650});
   }
   if(Environment.GetCommandLineArgs().Contains("-checkScale")){
    yield return new WaitForSeconds(.45f);
@@ -287,8 +375,19 @@ public sealed class TomeApp : MonoBehaviour {
   protected override void PrintedPage(Card card,int effect,string[] rules,float x,float y,float w,float h){
    DrawPage(card.art,card.FirstColour,card.BookmarkMask,card,effect,rules,x,y,w,h);
   }
-  void DrawPage(string art,int colour,int mask,Card card,int effect,string[] rules,float x,float y,float w,float h){
+  TurningLeaf turningLeaf;
+  protected override void TurningPage(Card front,int frontColour,Card back,int backColour,
+                                     float spineX,float y,float width,float h,float progress,int direction){
    if(Event.current.type!=EventType.Repaint)return;
+   RenderTexture Face(Card card,int colour){
+    if(card==null)return PageTexture(null,0,0,null,-1,null);
+    int effect=card.Skill(colour<0?card.FirstColour:colour);
+    return PageTexture(card.art,card.FirstColour,card.BookmarkMask,card,effect,faceRules[effect]);
+   }
+   if(turningLeaf==null)turningLeaf=new TurningLeaf();
+   turningLeaf.Draw(Face(front,frontColour),Face(back,backColour),spineX,y,width,h,progress,direction);
+  }
+  RenderTexture PageTexture(string art,int colour,int mask,Card card,int effect,string[] rules){
    var key=(art,colour,mask,card?.name,effect,card?.Value(0)??0,card?.Value(1)??0,card?.Value(2)??0);
    if(!pages.TryGetValue(key,out var page)){
     if(pages.Count>=48){
@@ -334,6 +433,13 @@ public sealed class TomeApp : MonoBehaviour {
       ParchmentInk.Paragraph(body,rules,25,416*(1-RuleStart),236,21,416*RuleStep,
                               new Color32(39,19,12,255));
       ForBadges(card,(u,v,width,height,tone,value)=>{
+       if(effect==-2){
+        // An unmodified attack is an amount, not a signed spell bonus.
+        var bolt=atlas["bolt0"];
+        ParchmentInk.Attack(serif,value,bolt.texture,bolt.rect,
+                            (u+width*.5f)*288,(1-v-height*.5f)*416,width*288,height*416);
+        return;
+       }
        string label=value<0?value.ToString():"+"+value;
        ParchmentInk.Print(serif,label,(u+width*.5f)*288,(1-v-height*.5f)*416,
                           width*228,height*228,new Color32(255,248,224,255));
@@ -345,6 +451,11 @@ public sealed class TomeApp : MonoBehaviour {
     }
     page.GenerateMips();
    }
+   return page;
+  }
+  void DrawPage(string art,int colour,int mask,Card card,int effect,string[] rules,float x,float y,float w,float h){
+   if(Event.current.type!=EventType.Repaint)return;
+   var page=PageTexture(art,colour,mask,card,effect,rules);
    if((infusion==0||infusion==2)&&infusionStrength>0){
     if(!infusedPage)infusedPage=new RenderTexture(288,520,0,RenderTextureFormat.ARGB32){
      filterMode=FilterMode.Trilinear,useMipMap=true,autoGenerateMips=true,mipMapBias=-.45f
@@ -420,10 +531,16 @@ public sealed class TomeApp : MonoBehaviour {
    GUI.DrawTexture(new Rect(x,y,w,h),coated[slot]);
   }
   protected override void ScrollPaper(int slot,float cx,float cy,float width,float reveal,float facing,
-                                     int quest,int step,bool abandoning,float extension){
+                                     int quest,int step,bool abandoning,float extension,float strike=0){
    if(Event.current.type!=EventType.Repaint)return;
    if(scrolls==null)scrolls=new QuestScrollView(images["equipment"],headings,body);
-   scrolls.Draw(slot,cx,cy,width,reveal,facing,quest,step,abandoning,extension);
+   scrolls.Draw(slot,cx,cy,width,reveal,facing,quest,step,abandoning,extension,strike);
+  }
+  protected override void QuestCue(bool complete){
+   if(!muted)duelAudio.Quest(complete);
+  }
+  protected override void AwardOpacity(float alpha){
+   GUI.color=new Color(1,1,1,alpha);
   }
   Font serif,body,headings;
   const string Key="library-v1";
@@ -699,9 +816,18 @@ public sealed class TomeApp : MonoBehaviour {
    }
    GUI.DrawTexture(new Rect(0,0,400,CanvasHeight),sky);
   }
+  protected override void LibraryClip(bool active,float y,float height){
+   if(active)GUI.BeginClip(new Rect(0,y,400,height),new Vector2(0,-y),Vector2.zero,false);
+   else GUI.EndClip();
+  }
   public void Draw(Vector2 tap,Vector2 pointer){
    var e=Event.current;
    float py=pointer.y-Inset;
+   if(e.type==EventType.ScrollWheel&&rename==null){
+    LibraryWheel(e.delta.y/3f);
+    e.Use();
+    return;
+   }
    if(e.type==EventType.MouseDown&&e.button==0){
     pointerDown=true;
     if(rename==null)Grab(pointer.x,py);

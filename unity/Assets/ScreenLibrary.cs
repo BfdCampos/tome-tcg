@@ -9,9 +9,63 @@ public abstract partial class GameScreen {
  List<int> draft;
  PageFinish draftFinish;
  bool pickingSleeve;
- int editId,previous,inspected,profile;
+ int editId,inspected,profile;
  Card edit;
- const int SheetSize=6;
+ const int GridTop=98,GridHeight=442,RowHeight=192;
+ float gridY,gridTarget,gridTime,dragStartY,dragStartX,scrollStart,lastScrollTime,lastScrollY,scrollSpeed;
+ bool gridHeld,gridMoved,stopGlide;
+ bool InLibrary=>(page=="deck"||page=="admin")&&!pickingSleeve;
+ int GridLimit=>Math.Max(0,(lib.cards.Count+2)/3*RowHeight+2-GridHeight);
+ float LimitGrid(float y)=>Math.Max(0,Math.Min(GridLimit,y));
+ protected virtual void LibraryClip(bool active,float y,float h){}
+
+ void StepGrid(){
+  float dt=Math.Max(0,time-gridTime);
+  gridTime=time;
+  if(gridHeld)return;
+  gridY+=(gridTarget-gridY)*(1-(float)Math.Exp(-13*dt));
+  if(Math.Abs(gridTarget-gridY)<.35f)gridY=gridTarget;
+ }
+ public void LibraryWheel(float delta){
+  if(!InLibrary||gridHeld)return;
+  gridTarget=LimitGrid(gridTarget+delta*RowHeight);
+ }
+ bool LibraryGrab(float x,float y){
+  if(!InLibrary||x<0||x>=400||y<GridTop||y>=GridTop+GridHeight)return false;
+  gridHeld=true;
+  gridMoved=false;
+  stopGlide=Math.Abs(gridTarget-gridY)>6;
+  gridTarget=scrollStart=gridY;
+  dragStartX=x;
+  lastScrollY=dragStartY=y;
+  lastScrollTime=time;
+  scrollSpeed=0;
+  return true;
+ }
+ bool LibraryDrag(float x,float y){
+  if(!gridHeld)return false;
+  if(!gridMoved&&Math.Abs(y-dragStartY)<9&&Math.Abs(x-dragStartX)<9)return true;
+  gridMoved=true;
+  gridY=gridTarget=LimitGrid(scrollStart+dragStartY-y);
+  float dt=time-lastScrollTime;
+  if(dt>0){
+   float speed=Math.Max(-2600,Math.Min(2600,(lastScrollY-y)/dt));
+   scrollSpeed+=(speed-scrollSpeed)*(1-(float)Math.Exp(-28*dt));
+   lastScrollY=y;
+   lastScrollTime=time;
+  }
+  return true;
+ }
+ bool LibraryDrop(float x,float y){
+  if(!LibraryDrag(x,y))return false;
+  gridHeld=false;
+  if(gridMoved)gridTarget=LimitGrid(gridY+scrollSpeed*.14f);
+  return gridMoved||stopGlide;
+ }
+ void CancelLibraryDrag(){
+  gridHeld=false;
+  gridTarget=gridY;
+ }
  const string Sepia="48281B",Brown="74462B";
  static readonly string[] schools={"","Pyromancer","Cryomancer","Geomancer","Airomancer","Hydromancer","Somomancer","Astromancer","Pyro / Cryo"};
 
@@ -19,6 +73,9 @@ public abstract partial class GameScreen {
   draft=new List<int>(lib.deck);
   draftFinish=lib.finish;
   pickingSleeve=false;
+  gridY=0;
+  CancelLibraryDrag();
+  gridTime=time;
   inspected=0;
   Go(admin?"admin":"deck");
  }
@@ -65,44 +122,48 @@ public abstract partial class GameScreen {
  void Collection(){
   if(pickingSleeve){Sleeves();return;}
   bool admin=page=="admin";
-  int first=offset*SheetSize,count=(lib.cards.Count+SheetSize-1)/SheetSize;
-  if(inspected<first||inspected>=first+SheetSize)inspected=first;
+  StepGrid();
   var focus=lib.cards[inspected];
   LibraryHeader(admin?"Card atelier":"My deck",()=>Go("home"),focus.colourless?-1:focus.colour);
   T(9,65,382,30,admin?"Tap a spell to edit its page":draft.Count+" / 13 spells    ·    Tap to add or remove",16,Paper);
-  for(int i=0;i<SheetSize&&first+i<lib.cards.Count;i++){
-   int id=first+i;
+  LibraryClip(true,GridTop,GridHeight);
+  for(int i=3*(int)(gridY/RowHeight);i<lib.cards.Count;i++){
+   int id=i;
    var d=lib.cards[id];
    bool added=draft.Contains(id),current=inspected==id;
-   int x=14+i%3*126,y=107+i/3*192;
+   int x=14+i%3*126,y=107+i/3*RowHeight-(int)Math.Round(gridY);
    if(current)y-=5;
+   if(y>=GridTop+GridHeight)break;
    Tile(d,x,y,120,149,current);
    Picture(!admin&&added?"gold":"dark",x+1,y+145,118,37);
    T(x+12,y+147,96,31,admin?"Edit":added?"In deck":"+ Add",14,!admin&&added?Sepia:Paper,true);
-   Tap(x,y,120,182,()=>{
+   if(ty>=GridTop&&ty<GridTop+GridHeight)Tap(x,y,120,182,()=>{
     inspected=id;
     if(admin)BeginEdit(id);
     else if(added)draft.Remove(id);
     else draft.Add(id);
    });
   }
+  LibraryClip(false,GridTop,GridHeight);
+  if(GridLimit>0){
+   float thumb=GridHeight*GridHeight/(float)(GridHeight+GridLimit);
+   Box(391,GridTop,5,GridHeight,"77362314",3);
+   Box(392,GridTop+(GridHeight-thumb)*gridY/GridLimit,3,thumb,Gold,2);
+  }
 
   // The last touched page stays legible even after removing it from the deck.
-  Picture("scroll",1,484,398,176);
+  Picture("scroll",1,542,398,176);
   int countVariants=BookmarkCount(focus);
   bool triple=countVariants==3;
-  T(48,515,304,29,triple&&!string.IsNullOrEmpty(focus.school)?focus.name+" · "+focus.school:focus.name,21,Sepia,true);
-  if(!triple&&!string.IsNullOrEmpty(focus.school))T(52,543,296,19,focus.school,13,Brown);
-  int line=triple?543:countVariants==2?563:572;
+  T(48,573,304,29,triple&&!string.IsNullOrEmpty(focus.school)?focus.name+" · "+focus.school:focus.name,21,Sepia,true);
+  if(!triple&&!string.IsNullOrEmpty(focus.school))T(52,601,296,19,focus.school,13,Brown);
+  int line=triple?601:countVariants==2?621:630;
   if(focus.colourless)DescribeVariant(focus,focus.FirstColour,line);
   else for(int c=0;c<3;c++){
    if(!focus.CanLearn(c))continue;
    DescribeVariant(focus,c,line);
    line+=22;
   }
-  if(offset>0)Button(9,665,122,45,"Previous",()=>offset--);
-  if(offset+1<count)Button(269,665,122,45,"Next",()=>offset++);
-  T(134,666,132,42,"Page "+(offset+1)+" / "+count,16,Paper,true);
   if(admin)Bottom("Create spell",()=>BeginEdit(-1));
   else if(draft.Count==13)Bottom("Save deck",()=>{lib.deck=draft;lib.finish=draftFinish;Save(lib);Go("home");});
   else {
@@ -114,11 +175,11 @@ public abstract partial class GameScreen {
  }
  void DescribeVariant(Card card,int colour,int y){
   string line=(card.colourless?"Any tome":Colours[colour])+" "+Plus(card.Value(colour))+"   ·   "+Effects[card.Skill(colour)];
-  T(46,y,y>582?252:308,22,line,14,card.colourless?NeutralTone:tone[colour]);
+  T(46,y,y>640?252:308,22,line,14,card.colourless?NeutralTone:tone[colour]);
  }
 
  void BeginEdit(int id){
-  previous=offset;
+  CancelLibraryDrag();
   editId=id;
   profile=0;
   edit=id<0?new Card("New spell "+(lib.cards.Count+1),artwork[0],0,5):lib.cards[id].Copy();
@@ -126,7 +187,6 @@ public abstract partial class GameScreen {
  }
  void ReturnToAtelier(){
   Go("admin");
-  offset=previous;
  }
  static int Step(int v,int by,int count)=>(v+by+count)%count;
  void InkControl(int y,string label,Action<int> change,string colour=Sepia){
@@ -209,8 +269,8 @@ public abstract partial class GameScreen {
   if(valid)Bottom("Save spell",()=>{
    if(editId<0){
     inspected=lib.cards.Count;
-    previous=inspected/SheetSize;
     lib.cards.Add(edit);
+    gridY=gridTarget=GridLimit;
    }else lib.cards[editId]=edit;
    Save(lib);
    ReturnToAtelier();

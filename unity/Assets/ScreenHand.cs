@@ -20,9 +20,14 @@ public abstract partial class GameScreen {
  float enteredTome;
  int dropTarget=-1,releasedInto=-1;
  static float FanStep(int count)=>Math.Min(90,288f/Math.Max(1,count-1));
+ // The rules still own the original hand until both players commit. Keep
+ // lift, drag and return keyed by those stable indices, not the visible fan.
+ int QueuedIndex=>play?.prepare==null?-1:me.hand.IndexOf(play.prepare);
+ static float FanX(int slot,int count)=>200+(slot-(count-1)*.5f)*FanStep(count);
  float Centre(int i){
-  int n=me.hand.Count;
-  return 200+(i-(n-1)*.5f)*FanStep(n);
+  int hidden=QueuedIndex;
+  if(hidden<0)return FanX(i,me.hand.Count);
+  return FanX(i>hidden?i-1:i,me.hand.Count-1);
  }
  float Arc(int i)=>(Centre(i)-200)/125;
  float RestY(int i)=>LiftedY+6+14*Arc(i)*Arc(i);
@@ -31,22 +36,27 @@ public abstract partial class GameScreen {
   // The action row begins just below the raised page. Even the outer
   // cards of a wide fan must leave Cast and the colour switch clear.
   if(y>=LiftedY+LiftedHeight/2)return -1;
-  int n=me.hand.Count;
-  float step=FanStep(n),first=Centre(0);
+  int hidden=QueuedIndex;
+  int n=me.hand.Count-(hidden<0?0:1);
+  if(n==0)return -1;
+  float step=FanStep(n),first=FanX(0,n);
   if(x<first-49||x>400-first+49)return -1;
   int slot=Math.Max(0,Math.Min(n-1,(int)Math.Floor((x-first)/step+.5f)));
+  if(hidden>=0&&slot>=hidden)slot++;
   float d=y-RestY(slot);
   if(d>=-68&&d<=72)return slot;
-  if(front>=0&&lift[front]>.05f&&Math.Abs(x-Centre(front))<68&&y>=LiftedY-LiftedHeight/2)return front;
+  if(front>=0&&front!=hidden&&lift[front]>.05f&&Math.Abs(x-Centre(front))<68&&y>=LiftedY-LiftedHeight/2)return front;
   return -1;
  }
  public void Grab(float x,float y){
+  if(LibraryGrab(x,y)||LeafGrab(x,y))return;
   int i=HandSlot(x,y);
   if(i<0)return;
   grabbed=me.hand[i];returning=null;
   downX=dragX=x;downY=dragY=y;lean=0;
  }
  public void DragTo(float x,float y){
+  if(LibraryDrag(x,y)||LeafDrag(x,y))return;
   if(grabbed==null)return;
   if(dragged==null&&(x-downX)*(x-downX)+(y-downY)*(y-downY)<36)return;
   dragged=grabbed;
@@ -56,12 +66,14 @@ public abstract partial class GameScreen {
   dropTarget=-1;
   for(int c=0;c<3;c++){
    if(!dragged.card.CanLearn(c))continue;
-   const int reach=56;
-   if(Math.Abs(x-SlotX(c))<reach&&y>=SlotY(c)-reach&&y<SlipY(c)+SlipHeight(c)+5)dropTarget=c;
+   // Accept the entire socket and title slip, up to the next slot's midpoint.
+   float reach=(SlotX(1)-SlotX(0))*.5f;
+   if(x>=SlotX(c)-reach&&x<SlotX(c)+reach&&y>=SlotY(c)-reach&&y<SlipY(c)+SlipHeight(c)+9)dropTarget=c;
   }
   if(dropTarget!=previous)enteredTome=time;
  }
  public bool Drop(float x,float y){
+  if(LibraryDrop(x,y)||LeafDrop(x,y))return true;
   DragTo(x,y);
   bool consumed=dragged!=null;
   if(consumed&&dropTarget>=0){
@@ -72,7 +84,11 @@ public abstract partial class GameScreen {
   ReleasePage(dropTarget);
   return consumed;
  }
- public void CancelDrag()=>ReleasePage(-1);
+ public void CancelDrag(){
+  CancelLibraryDrag();
+  CancelLeafDrag();
+  ReleasePage(-1);
+ }
  void ReleasePage(int destination){
   if(dragged!=null){
    returning=dragged;releaseAt=time;releasedInto=destination;
@@ -119,18 +135,23 @@ public abstract partial class GameScreen {
   int n=me.hand.Count;
   if(n==0)return;
   if(lift.Length!=n)ResetHand();
-  if(returning!=null&&time-releaseAt>=.21f)returning=null;
+  if(returning!=null&&(time-releaseAt>=.21f||releasedInto>=0&&returning!=play.prepare))returning=null;
+  int hidden=QueuedIndex;
+  if(hidden>=0){
+   lift[hidden]=0;
+   if(front==hidden)front=-1;
+  }
   int tapped=HandSlot(tx,ty);
   if(tapped>=0){
    var chosen=me.hand[tapped];
-   action=()=>{if(play.prepare==chosen)play=new Move();else Prepare(chosen,chosen.card.FirstColour);};
+   action=()=>Prepare(chosen,chosen.card.FirstColour);
   }
   int focus=dragged==null?HandSlot(mouseX,mouseY):-1;
-  if(focus<0&&page=="field")focus=me.hand.IndexOf(play.prepare);
   float delta=Unit((time-handTime)/LiftTime);
   handTime=time;
   if(focus>=0)front=focus;
   for(int i=0;i<n;i++){
+   if(i==hidden)continue;
    lift[i]=Unit(lift[i]+(i==focus?delta:-delta));
    if(i!=front)DrawPage(i);
   }
@@ -142,7 +163,6 @@ public abstract partial class GameScreen {
   void DrawPage(int i){
    var s=me.hand[i];
    if(s==dragged||s==returning)return;
-   bool selected=s==play.prepare;
    float t=lift[i],e=t*t*(3-2*t);
    float angle=Arc(i)*10*(1-e);
    float cx=Centre(i),cy=RestY(i);
@@ -150,7 +170,7 @@ public abstract partial class GameScreen {
    cy+=e*(LiftedY-cy);
    int w=(int)Math.Round(98+34*e),h=(int)Math.Round(134+(LiftedHeight-134)*e);
    Rotate(angle,cx,cy);
-   Tile(s.card,(int)Math.Round(cx-w*.5f),(int)Math.Round(cy-h*.5f),w,h,selected,selected?play.into:s.card.FirstColour);
+   Tile(s.card,(int)Math.Round(cx-w*.5f),(int)Math.Round(cy-h*.5f),w,h,false);
    Rotate(-angle,cx,cy);
   }
  }

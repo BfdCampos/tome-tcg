@@ -8,21 +8,25 @@ Open **Tome.exe** in `%LOCALAPPDATA%\TomeTCG\Game`. Keep the adjacent data and r
 
 Choose **Duel Pip**, pick a quest and mark any starting pages to replace. Each turn you can learn a red spell and still attack with blue.
 
-1. **Learn a page or skip.** Hover to inspect a page. Tap it to queue it and use **⇄** to switch colours, or drag it to a matching tome. Fire, vines or water appear on the page as you hover over a valid target. An invalid drop returns the page to your hand. Tap the queued page again to cancel.
-2. **Choose your attack.** Tap one of your tomes to pin it open. Select the queued page, an older spell or **Power** alone, even from an empty tome. You can skip learning by going straight to a tome. Changing the queued page or its colour clears your attack choice.
-3. **Cast.** Check the lightning bolt above your chosen tome. Tap **Cast** to reveal both moves. Red beats green, green beats blue, and blue beats red. Ties hurt both players. Shields absorb damage before HP. Each turn recap lasts 2.4 seconds. Tap to skip or open **Log** to pause. Closing the log restarts the timer. The final result stays until you choose **Home** or **Rematch**.
+1. **Learn a page or skip.** Hover to inspect a page. Tap it to queue it and use **⇄** to switch colours, or drag it to a matching tome. Fire, vines or water appear on the page as you hover over a valid target. An invalid drop returns the page to your hand. The queued page leaves your hand and appears on the tome. Tap the strip marked **×** under that tome to undo, or queue another page to replace it.
+2. **Choose your attack.** Tap one of your tomes to pin it open. Tap a page or its **Choose** button, or use **No spell** for a basic attack. The lightning number previews the total before shields and separate hit effects. A hidden rival page can still change Star Chart’s bonus. You can skip learning by going straight to a tome. Changing the queued page or its colour clears your attack choice.
+3. **Cast.** Check the name and lightning total on the **Cast** button. Tap **Cast** to reveal both moves. Red beats green, green beats blue, and blue beats red. Ties hurt both players. Shields absorb damage before HP.
 
-Open the duel menu and choose **Battle log**, or tap **Log** on a recap. The log shows this duel’s clashes newest first. Tap a turn for spell art, learned pages, changes to health, power and shield, and the event sequence. Back returns to the same log page. A new duel starts with an empty log.
+**Skip** replaces **Cast** during the 2.2-second clash and 2.4-second recap. The gold bar above it counts down to the next turn. Tap **Skip** to advance immediately. The turn has already resolved, so skipping keeps the same damage, rewards and log entry. The final result stays until you choose **Home** or **Rematch**.
 
-Hover over either side’s tomes to open a preview. The board softens behind the book and returns to focus when it closes. Tap a draw pile to briefly show its page count.
+Open **Battle log** from the duel menu or tap **Log** on a recap. Use **Older** and **Newer** to browse three turns at a time, newest first. Tap a turn to compare spells, learned pages, health, power and shields. **More** and **Previous** page through longer event lists. **Back** returns to the same log page. Leaving the log restarts the recap timer if you opened it there. A new duel clears the log.
 
-Hover over either quest scroll to turn it towards you and reveal the current objective and reward. Tap to bring it to the centre. The parchment grows as the rollers unwind, revealing all three objectives with completed tasks crossed out. Tap outside to roll it back up.
+Hover over either side’s tomes to open a preview. The board softens behind the book and returns to focus when it closes. Tap a draw pile to briefly show its page count. Each face-down sheet along the top represents one page in Pip’s hand. Hover over the fan or tap it for a brief count. Swipe across an open tome or tap its outer corners to turn the printed pages.
+
+Hover over either quest scroll to turn it towards you. Pip’s scroll has a plum title and wax seal. Tap to bring the scroll to the centre. Completed tasks unroll above the current objective and upcoming tasks below it. Tap outside to roll it back up. When you complete a task, the reward celebration crosses it out and the scroll rolls shut to change objectives.
 
 On your own scroll, **Abandon quest** requires confirmation and uses your learning action. Reopen the scroll and choose **Keep quest** to undo before casting.
 
 The top-right menu offers **How to play**, **Mute** and **Concede** with confirmation. Tap outside to resume.
 
-**My deck** saves 13 distinct spells. **Card admin** creates or edits spells using the included art and effects. Pip uses the first 13 definitions, so editing those affects both sides. Saves use Unity PlayerPrefs on this computer.
+Flick vertically or use the mouse wheel to scroll through **My deck** and **Card admin**. **My deck** saves 13 distinct spells. Tap **Sleeves** in the upper right, then choose **Plain**, **Sun** or **Moon**. Tap **Save deck** to keep the finish. Look for the varnished design on your draw pile. Sleeves are cosmetic.
+
+**Card admin** creates or edits spells using the included art and effects. Pip uses the first 13 definitions, so editing those affects both sides. Saves use Unity PlayerPrefs on this computer.
 
 Set zero to three bookmarks per spell. Each bookmark allows that tome and has its own potency and effect. Bookmarks and potency badges stay in red, green, blue order. A colourless page has no bookmarks and uses one grey potency badge and the same effect in any tome.
 
@@ -51,6 +55,12 @@ Run `.\Tome.exe -tomeTest` from the build folder for an automated duel. Use `.\T
 
 | Flag | Preview |
 | --- | --- |
+| `-sleeveCheck` | Plain, Sun and Moon finishes together in `sleeves.png` without saving changes |
+| `-gridCheck` | Deck before and after a scroll |
+| `-leafCheck` | Rival hand count, printed pages, corner curl and page turn |
+| `-choiceCheck` | Fireball, hover, selected attack, No spell and the matching recap |
+| `-dropCheck` | Drag the first page into its tome and undo it using the title strip |
+| `-awardCheck` | Quest completion, reward celebration and scroll transition |
 | `-journalCheck` | Six sample turns, menu, battle log pages and a turn breakdown |
 | `-elementCheck` | Fire and water through the lift, page turn and settling animation |
 | `-greenCheck` | Leaves as both green tomes open |
@@ -60,6 +70,8 @@ Run `.\Tome.exe -tomeTest` from the build folder for an automated duel. Use `.\T
 
 ## Scope
 
-This is a solo prototype. No server, store, campaign or mobile packages are included. The current wizard appearances are authored sets. The rules use seeded random filtering and select the strongest opposing active spell for the Deep Study reward.
+This is a solo prototype. No server, store, campaign or mobile packages are included. The rules use seeded random filtering and select the strongest opposing active spell for the Deep Study reward.
+
+Wizard costumes are configured in code. In `Assets/WizardLoadout.cs`, the hero and Pip presets each choose a hat, outfit and weapon independently. Pass a custom loadout to `WizardView` to test a combination. A new weapon factory mounts its model on the supplied grip along local +Y. Its `IWizardWeapon` implementation animates through `Pose` and supplies the beam origin through `CastOrigin`.
 
 The painted books, torn pages, scroll rollers and board art live in `Assets/Resources/Design`. The health bars pair a faceted crystal with gold trim and a stitched leather tab. The same folder includes Alegreya SC, Almendra and Crimson Text with their respective SIL Open Font Licenses.

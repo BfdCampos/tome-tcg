@@ -8,6 +8,8 @@ public sealed class SideRecord {
  public readonly int questBefore,stepBefore;
  public int questAfter {get;private set;}
  public int stepAfter {get;private set;}
+ public int questPower {get;private set;}
+ public int questShield {get;private set;}
  // Reveal already advanced abandoned quests. Only earned rewards count here.
  public bool Completed=>questBefore>=0&&questAfter!=questBefore;
  public bool Awarded=>Completed||stepAfter>stepBefore;
@@ -18,6 +20,7 @@ public sealed class SideRecord {
  public int blocked {get;private set;}
  public int healed=>hpAfter-hpBefore+lost;
  readonly int lostBefore,blockedBefore;
+ int powerBeforeQuest,shieldBeforeQuest;
 
  // Both players have revealed their choices. No damage or rewards yet.
  internal SideRecord(Mage side,Move move,int potency,int strength){
@@ -35,12 +38,19 @@ public sealed class SideRecord {
   lostBefore=side.lost;
   blockedBefore=side.absorbed;
  }
+ // Damage and spell effects can both change shield before a quest pays out.
+ internal void BeforeQuest(Mage side){
+  powerBeforeQuest=side.power;
+  shieldBeforeQuest=side.shield;
+ }
  internal void Finish(Mage side){
   questAfter=side.Quest;
   stepAfter=side.step;
   hpAfter=side.hp;
   powerAfter=side.power;
   shieldAfter=side.shield;
+  questPower=powerAfter-powerBeforeQuest;
+  questShield=shieldAfter-shieldBeforeQuest;
   // Counters preserve the actual hit even if healing or new shield
   // replenished some of it in the same turn.
   lost=side.lost-lostBefore;

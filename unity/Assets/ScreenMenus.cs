@@ -146,7 +146,7 @@ public abstract partial class GameScreen {
                 T(78,y+193,244,39,"Fireball learned",17,hue[0],true);
             }
         }else if(step==2){
-            Caption("Choose your cast","You can learn red and cast blue.","Tap a tome here to try another colour.");
+            Caption("Choose your cast","You can learn red and cast blue.","Pick a spell or choose No spell.");
             BookRow(y+176,demoColour);
             float phase=(time-demoCastAt)%1.7f;
             float t=Unit(phase/1.1f);
@@ -164,7 +164,7 @@ public abstract partial class GameScreen {
             if(t<1)SpellCore(winner,140+t*119,y+171-18*Wave(t*3.14f),15);
             else Impact(winner,269,y+171,age%1.7f-1,.68f);
         }else{
-            Caption("Land a hit","Power plus potency gives your damage.","Shield absorbs it before health.");
+            Caption("Land a hit","The bolt shows your total attack.","Shield absorbs it before health.");
             Picture("bolt0",91,y+103,29,39);
             T(124,y+101,42,42,"10",24,Gold,true);
             T(158,y+101,84,42,"+ 5 =",22);

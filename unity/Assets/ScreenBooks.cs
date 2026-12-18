@@ -7,7 +7,8 @@ public abstract partial class GameScreen {
     // slot lets the previous cover settle while the next one lifts.
     readonly float[] coverTravel = new float[6];
     protected bool rivalBook;
-    float lastBookTime, fieldEntry = -1;
+    float lastBookTime, fieldEntry = -1, leftCoverAt;
+    readonly float[] choiceLift=new float[2];
     int bookTarget = -1, spread, dismissed = -1;
     const float OpenTime = .36f, CloseTime = .25f;
     const int SpineX = 200, SpineY = 334, HalfWidth = 192, HalfHeight = 137;
@@ -23,13 +24,22 @@ public abstract partial class GameScreen {
     static int SlipWidth(int id)=>id<3?104:80;
     static int SlipY(int id)=>SlotY(id)+(id<3?41:24);
     static int SlipHeight(int id)=>id<3?23:18;
+    bool HasQueued(int id)=>id<3&&play.prepare!=null&&play.into==id;
+    int PreviewCount(int id)=>(id<3?me:pip).books[id%3].Count+(HasQueued(id)?1:0);
+    bool InsideSlip(int id,float x,float y)=>y>=SlipY(id)&&y<SlipY(id)+SlipHeight(id)
+        &&Math.Abs(x-SlotX(id))<SlipWidth(id)*.5f;
+    void CancelQueued(){
+        // An independent spell or Power choice is still valid on its own.
+        if(play.cast==play.prepare)play=new Move();
+        else {play.prepare=null;play.into=0;}
+    }
     bool InsideSlot(int id,float x,float y){
+        if(HasQueued(id)&&InsideSlip(id,x,y))return false;
         float dx=Math.Abs(x-SlotX(id));
         if(dx<CoverWidth(id)*.5f+6&&Math.Abs(y-SlotY(id))<CoverHeight(id)*.5f+5&&
            (id>=3||y<SlipY(id)+3))
             return true;
-        return y>=SlipY(id)&&y<SlipY(id)+SlipHeight(id)&&dx<SlipWidth(id)*.5f&&
-               (id<3?me:pip).Top(id%3)!=null;
+        return InsideSlip(id,x,y)&&(id<3?me:pip).Top(id%3)!=null;
     }
 
     void UpdateBooks(){
@@ -58,6 +68,13 @@ public abstract partial class GameScreen {
             }
             if(target!=dismissed) dismissed=-1;
             if(target==dismissed) target=-1;
+            // Bridge the air between a cover and its open pages. A player
+            // can move onto a page and choose it without clicking twice.
+            bool overLeaf=mouseX>=21&&mouseX<=379&&mouseY>=215&&mouseY<510&&!(mouseX>=330&&mouseY>=449);
+            if(target>=0)leftCoverAt=time;
+            else if(bookTarget>=0&&coverTravel[bookTarget]>=.83f&&
+                    PreviewCount(bookTarget)>0&&(overLeaf||
+                    mouseY>=510&&mouseY<515&&time-leftCoverAt<.18f))target=bookTarget;
         }
         float dt = Math.Max(0,time-lastBookTime);
         lastBookTime=time;
@@ -69,12 +86,15 @@ public abstract partial class GameScreen {
         }
         if(target!=bookTarget && page=="field"){
             spread=0;
+            Array.Clear(choiceLift,0,2);
             if(target>=0)liftStart=time-coverTravel[target]*OpenTime;
         }
+        if(bookTarget!=target)ResetTurn();
         bookTarget=target;
     }
     void PinBook(int id){
         if(bookTarget!=id)liftStart=time-coverTravel[id]*OpenTime;
+        ResetTurn();
         bookTarget=id;
         rival=id>=3;
         book=id%3;
@@ -82,6 +102,7 @@ public abstract partial class GameScreen {
         Go("book");
     }
     void ReturnBook(Spell choice,bool cast){
+        ResetTurn();
         dismissed=bookTarget;
         bookTarget=-1;
         if(cast)Cast(choice);
@@ -90,14 +111,24 @@ public abstract partial class GameScreen {
     }
 
     void SpellSlip(Mage owner,int id,Spell top){
+        bool queued=HasQueued(id);
         int w=SlipWidth(id),h=SlipHeight(id),x=SlotX(id)-w/2,y=SlipY(id);
         int badgeW=id<3?22:17,badgeH=id<3?16:13;
         float bx=x+4,by=y+(h-badgeH)*.5f;
         TitleSlip(x,y,w,h);
         Box(bx-1,by-1,badgeW+2,badgeH+2,"FFDA89",badgeH*.29f);
         Box(bx,by,badgeW,badgeH,top.card.colourless?NeutralTone:tone[id%3],badgeH*.25f);
-        T(bx,by,badgeW,badgeH,Plus(game.Value(owner,top)),id<3?12:10,Paper,true);
-        T(bx+badgeW+2,y,w-badgeW-10,h,top.card.name,id<3?13:11,"422116",true);
+        int value=queued?top.card.Value(id):game.Value(owner,top);
+        T(bx,by,badgeW,badgeH,Plus(value),id<3?12:10,Paper,true);
+        T(bx+badgeW+2,y,w-badgeW-(queued?23:10),h,top.card.name,id<3?13:11,"422116",true);
+        if(queued){
+            float cx=x+w-10,cy=y+h*.5f;
+            for(int side=-1;side<=1;side+=2){
+                Rotate(side*45,cx,cy);
+                Box(cx-5,cy-1,10,2,"75271B",1);
+                Rotate(-side*45,cx,cy);
+            }
+        }
     }
     void DropRim(int c,float cx,float cy,float w,float h){
         for(int side=-1;side<=1;side+=2){
@@ -115,12 +146,13 @@ public abstract partial class GameScreen {
             int id=c+(own?0:3), cx=SlotX(id),cy=SlotY(id);
             int w=CoverWidth(id),h=CoverHeight(id);
             bool selected=own && play.colour==c;
-            bool pending=own && play.colour<0 && play.prepare!=null && play.into==c;
-            var top=p.Top(c);
+            bool queued=HasQueued(id);
+            bool pending=queued&&play.colour<0;
+            var top=queued?play.prepare:p.Top(c);
             bool legal=dragging&&own&&dragged.card.CanLearn(c);
             TomeSocket(own,cx,cy,w,h,dragging?legal:selected||pending);
             if(coverTravel[id]<=0){
-                EngravedTome(c,cx,cy,w,h,1,p.books[c].Count);
+                EngravedTome(c,cx,cy,w,h,1,PreviewCount(id));
                 if(legal&&dropTarget!=c)DropRim(c,cx,cy,w,h);
                 if(top!=null)SpellSlip(p,id,top);
                 string status=c==0&&p.redLock==game.turn?"Locked":
@@ -131,7 +163,10 @@ public abstract partial class GameScreen {
                     T(cx-w*.54f,tagY,w*1.08f,17,status,12,Paper,true);
                 }
             }
-            if(!dragging&&page=="field"&&InsideSlot(id,tx,ty))action=()=>PinBook(id);
+            if(!dragging&&page=="field"){
+                if(queued&&InsideSlip(id,tx,ty))action=CancelQueued;
+                else if(InsideSlot(id,tx,ty))action=()=>PinBook(id);
+            }
         }
         rivalBook=false;
     }
@@ -183,8 +218,7 @@ public abstract partial class GameScreen {
         float t=coverTravel[id];
         int c=id%3;
         BookPose(id,t,out float spine,out float y,out float w,out float h,out float hinge);
-        int learned=(id<3?me:pip).books[c].Count;
-        OpenVolume(c,learned,spine,y,w,h,1-EaseBook(t/.72f),EaseBook((t-.37f)/.63f));
+        OpenVolume(c,PreviewCount(id),spine,y,w,h,1-EaseBook(t/.72f),EaseBook((t-.37f)/.63f));
         if(t>=1)BookPages(id,pinned);
         if(id==bookTarget){
             float age=time-liftStart;
@@ -205,41 +239,164 @@ public abstract partial class GameScreen {
         }
         rivalBook=false;
     }
+    const int LeafWidth=165,LeafHeight=203,LeafTop=225;
+    const float TurnTime=.43f;
+    float choiceTime,turnAt,turnFraction,fold,grabX,grabY;
+    bool touchingLeaf,draggingLeaf;
+    int turning,foldSide;
+
+    protected virtual void TurningPage(Card front,int frontColour,Card back,int backColour,
+            float spineX,float y,float width,float h,float progress,int direction){}
+
+    void ResetTurn(){
+        turning=foldSide=0;
+        fold=turnFraction=0;
+        touchingLeaf=draggingLeaf=false;
+    }
+    bool CanTurn(int dir)=>dir<0?spread>0:dir>0&&2*(spread+1)<PreviewCount(bookTarget);
+    void Turn(int dir){
+        if(turning!=0||!CanTurn(dir))return;
+        if(page=="field"){
+            book=bookTarget%3;
+            rival=bookTarget>=3;
+            Go("book");
+        }
+        turning=dir;
+        turnAt=time-TurnTime*turnFraction;
+        Sound(0);
+    }
+    bool LeafGrab(float x,float y){
+        if(page!="book"||turning!=0||x<13||x>387||y<215||y>446)return false;
+        grabX=x;grabY=y;
+        touchingLeaf=true;
+        return true;
+    }
+    bool LeafDrag(float x,float y){
+        if(!touchingLeaf)return false;
+        float dx=grabX-x;
+        if(!draggingLeaf&&Math.Abs(dx)>10&&Math.Abs(dx)>Math.Abs(grabY-y))draggingLeaf=true;
+        if(draggingLeaf){
+            foldSide=Math.Sign(dx);
+            if(CanTurn(foldSide))turnFraction=Math.Min(.9f,Math.Abs(dx)/288);
+            else turnFraction=0;
+        }
+        return true;
+    }
+    bool LeafDrop(float x,float y){
+        if(!touchingLeaf)return false;
+        LeafDrag(x,y);
+        bool moved=draggingLeaf;
+        touchingLeaf=draggingLeaf=false;
+        if(moved&&Math.Abs(grabX-x)>39)Turn(Math.Sign(grabX-x));
+        if(turning==0)turnFraction=0;
+        return moved;
+    }
+    void CancelLeafDrag(){
+        if(touchingLeaf)ResetTurn();
+    }
+    void ChooseFromBook(int id,Spell spell){
+        book=id;
+        ReturnBook(spell,true);
+    }
     void BookPages(int id,bool pinned){
-        int c=id%3;
+        if(id!=bookTarget)return;
+        int c=id%3,count=PreviewCount(id);
         Mage owner=id<3?me:pip;
         bool locked=c==0&&owner.redLock==game.turn;
-        bool queued=id<3&&play.prepare!=null&&play.into==c;
-        var stack=owner.books[c];
-        int count=stack.Count+(queued?1:0);
-        int first=pinned?2*spread:0;
-        for(int side=0;side<2&&first+side<count;side++){
-            int i=first+side;
-            bool pending=queued&&i==0;
-            var s=pending?play.prepare:stack[count-i-1];
-            int x=side==0?37:211;
-            Picture(s.card.art,x+35,241,73,73);
-            T(x,317,146,26,s.card.name,18,Ink,true);
-            bool sealedSpell=s.seal==game.turn;
-            string value=sealedSpell?"Sealed":s.dampen==game.turn?"Dampened":
-                Plus(pending?s.card.Value(c):game.Value(owner,s));
-            if(pending)value="Queued  ·  "+value;
-            T(x,344,146,19,value,15,s.card.colourless?NeutralTone:tone[c],true);
-            var lines=faceRules[s.card.Skill(c)];
-            for(int j=0;j<lines.Length;j++)T(x,366+17*j,146,18,lines[j],14,Ink);
-            if(pinned&&owner==me&&!sealedSpell&&!locked)
-                Tap(x-9,225,164,213,()=>ReturnBook(s,true));
+        Spell At(int index){
+            if(index<0||index>=count)return null;
+            if(index==0&&HasQueued(id))return play.prepare;
+            return owner.books[c][count-index-1];
+        }
+        float dt=Unit((time-choiceTime)/.14f);
+        choiceTime=time;
+        if(turning!=0){
+            turnFraction=Unit((time-turnAt)/TurnTime);
+            if(turnFraction>=1){spread+=turning;ResetTurn();}
+        }
+        int first=2*spread;
+        bool busy=turning!=0||draggingLeaf;
+        int corner=mouseX<SpineX?-1:1;
+        bool curl=mouseY>=214&&mouseY<279&&Math.Abs(mouseX-SpineX)>117&&
+                  Math.Abs(mouseX-SpineX)<186&&CanTurn(corner);
+        if(!busy){
+            if(curl)foldSide=corner;
+            fold=Unit(fold+(curl?1:-1)*dt);
+        }
+        if(!pinned)Tap(20,219,360,214,null);
+        int dir=turning!=0?turning:foldSide;
+        float travel=busy?turnFraction:0;
+        float phase=EaseBook(travel);
+        if(dir!=0&&CanTurn(dir)&&(busy||fold>0)){
+            // The source leaf exposes the next page, then lands on the
+            // destination stack. Its verso is the next spread's other card.
+            int from=dir>0?1:0,other=1-from;
+            DrawLeaf(At(first+other),other,false);
+            DrawLeaf(At(first+from+2*dir),from,false);
+            float amount=.07f*EaseBook(fold);
+            float t=busy?amount+(1-amount)*phase:amount;
+            TurningPage(At(first+from)?.card,c,At(first+other+2*dir)?.card,c,
+                        SpineX,LeafTop,LeafWidth,LeafHeight,t,dir);
+        }else{
+            DrawLeaf(At(first),0,true);
+            DrawLeaf(At(first+1),1,true);
+        }
+        if(busy){action=null;return;}
+        for(int side=0;side<2;side++){
+            var spell=At(first+side);
+            if(spell==null||owner!=me)continue;
+            float cx=side==0?111:289;
+            if(spell.seal==game.turn||locked){
+                T(cx-75,459,150,42,locked?"Locked":"Sealed",18,RecapInk,true);
+                continue;
+            }
+            int total=game.PreviewAttack(me,spell,c,play);
+            Action choose=()=>ChooseFromBook(id,spell);
+            Tap(cx-84,222,168,212,choose);
+            Button(cx-76,456,152,51,"Choose",choose,true,15,(mx,my,k)=>{
+                T(mx-53*k,my-13,56*k,26,"Choose",15,Ink,true);
+                AttackSeal(mx+28*k,my,total,.95f*k);
+            },Over(side));
+        }
+        for(int sign=-1;sign<=1;sign+=2){
+            if(!CanTurn(sign))continue;
+            int d=sign;
+            float cx=200+sign*165;
+            // The gilt edge peeks out even on touch devices.
+            float reach=sign==foldSide?EaseBook(fold):0;
+            cx+=sign*reach*4;
+            float cy=226-reach*3;
+            Sphere(cx,cy,13,"FFD48F");
+            Sphere(cx,cy,11,"723916");
+            for(int j=-1;j<=1;j+=2){
+                float angle=j*sign*42;
+                Rotate(angle,cx,cy);
+                Box(cx-(sign>0?7:0),cy-1.3f,7,2.6f,Paper,1);
+                Rotate(-angle,cx,cy);
+            }
+            Tap(sign<0?14:317,214,69,65,()=>Turn(d));
         }
         if(!pinned)return;
-        if(count>2){
-            int pages=(count+1)/2;
-            Button(49,490,145,49,"Previous",()=>spread=(spread+pages-1)%pages);
-            Button(206,490,145,49,"Next",()=>spread=(spread+1)%pages);
-        }
-        if(locked)T(40,575,320,50,"Locked this turn",18,Paper,true);
+        if(locked)T(40,575,320,50,"Locked this turn",18,RecapInk,true);
         else if(owner==me){
-            Button(123,585,154,50,"Power",()=>ReturnBook(null,true),true,18);
-            Picture("bolt0",145,598,19,24);
+            int total=game.PreviewAttack(me,null,c,play);
+            Button(101,582,198,56,NoSpell,()=>ChooseFromBook(id,null),count==0,18,(cx,cy,k)=>{
+                T(cx-66*k,cy-15,78*k,30,NoSpell,17,count==0?Ink:Paper,true);
+                AttackSeal(cx+43*k,cy,total,k);
+            });
+        }
+
+        bool Over(int side)=>!curl&&Math.Abs(mouseX-(side==0?111:289))<84&&mouseY>=222&&mouseY<507;
+        void DrawLeaf(Spell s,int side,bool hover){
+            if(s==null)return;
+            bool lit=hover&&owner==me&&Over(side)&&!locked&&s.seal!=game.turn;
+            float highlight=choiceLift[side]=Unit(choiceLift[side]+(lit?1:-1)*dt);
+            float raised=hover?EaseBook(highlight):0;
+            float x=SpineX+(side-1)*LeafWidth;
+            if(raised>0)Picture("glow",x-20,LeafTop-19,LeafWidth+40,LeafHeight+32);
+            int effect=s.card.Skill(c);
+            PrintedPage(s.card,effect,faceRules[effect],x-raised*3,LeafTop-raised*7,
+                        LeafWidth+raised*6,LeafHeight+raised*6);
         }
     }
 }

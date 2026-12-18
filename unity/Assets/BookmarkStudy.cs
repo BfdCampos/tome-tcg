@@ -24,6 +24,47 @@ public abstract partial class GameScreen {
 
     Match priorMatch;
     Move priorPlay,priorEnemy;
+    public void ChoiceSample(){
+        priorMatch=game;
+        priorPlay=play;
+        priorEnemy=enemy;
+        game=new Match(new Library(),43);
+        game.Open(me,0,System.Array.Empty<Spell>());
+        game.Open(pip,0,System.Array.Empty<Spell>());
+        me.hand[0]=new Spell{card=BookmarkSamples.Pages[1].Copy()};
+        play=new Move();
+        enemy=new Move{colour=1};
+        ResetHand();
+    }
+    public void LeafSample(){
+        ChoiceSample();
+        var cards=Card.Starter();
+        foreach(int i in new[]{1,5,2,0})me.books[0].Add(new Spell{card=cards[i],colour=0});
+    }
+    // Stage a last objective and a rival's first objective in the same clash.
+    public void AwardSample(){
+        priorMatch=game;
+        priorPlay=play;
+        priorEnemy=enemy;
+        game=new Match(new Library(),43);
+        game.Open(me,me.quests.IndexOf(0),System.Array.Empty<Spell>());
+        game.Open(pip,pip.quests.IndexOf(1),System.Array.Empty<Spell>());
+        me.step=2;
+        me.wins=3;
+        pip.Gain(3);
+        var ward=me.hand[0]=new Spell{card=Card.Starter().Find(c=>c.name=="Flame Ward")};
+        var rain=pip.hand[0]=new Spell{card=BookmarkSamples.Pages[6].Copy()};
+        play=new Move{prepare=ward,cast=ward,colour=0,into=0};
+        enemy=new Move{prepare=rain,cast=rain,colour=1,into=1};
+        ResetHand();
+        Clash();
+    }
+
+    public void EndAwardSample(){
+        EndJournalSample();
+        reward=null;
+        Go("field");
+    }
     public void SeedJournal(){
         if(priorMatch!=null)return;
         var library=new Library();
@@ -78,6 +119,13 @@ public abstract partial class GameScreen {
         int previous=me.step;
         me.step=step;
         return previous;
+    }
+
+    public int BeginDropSample(){
+        int school=me.hand[0].card.FirstColour;
+        Grab(Centre(0),RestY(0));
+        DragTo(SlotX(school),SlotY(school));
+        return school;
     }
 
     public Card DragSample(int school,Card restore=null){

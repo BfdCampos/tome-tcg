@@ -62,17 +62,11 @@ public abstract partial class GameScreen {
             Button(239,732,132,49,"Older",()=>offset+=EntriesPerPage);
     }
     void JournalCast(SideRecord side,int x,int y,bool mine){
-        if(side.cast==null){
-            rivalBook=!mine;
-            TiltedTome(side.colour,x,y+22,45,47,.23f);
-            rivalBook=false;
-        }else{
-            Box(x-25,y-3,50,50,"663C23",9);
-            Box(x-24,y-2,48,48,"EDBC63",8);
-            Picture(side.cast.art,x-22,y,44,44);
-            TiltedTome(side.colour,x+24,y+35,22,23,.1f);
-        }
-        T(x-65,y+48,130,25,side.cast?.name??"Power",16,GuideInk,true);
+        Box(x-25,y-3,50,50,"663C23",9);
+        Box(x-24,y-2,48,48,"EDBC63",8);
+        Picture(side.cast?.art??PowerArt[side.colour],x-22,y,44,44);
+        if(side.cast!=null)TiltedTome(side.colour,x+24,y+35,22,23,.1f);
+        T(x-65,y+48,130,25,side.cast?.name??NoSpell,16,GuideInk,true);
         int stats=(side.blocked>0?1:0)+(side.healed>0?1:0);
         int px=x-23-22*stats;
         void Mark(string icon,string value){
@@ -89,12 +83,7 @@ public abstract partial class GameScreen {
         void Side(SideRecord side,int x,bool mine){
             T(x-76,111,152,32,mine?"You":"Pip",20,mine?PlayerInk:PipInk,true);
             if(side.cast!=null)Tile(side.cast,x-68,151,136,181,false,side.colour);
-            else{
-                rivalBook=!mine;
-                TiltedTome(side.colour,x,219,110,126,.22f);
-                rivalBook=false;
-                T(x-60,286,120,31,"Power",19,RecapInk,true);
-            }
+            else PowerPage(mine,side,x-68,151,136,181);
             void Stat(string icon,int y,int before,int after){
                 Picture(icon,x-57,y,26,26);
                 T(x-23,y-1,32,29,before.ToString(),18,RecapInk,true);

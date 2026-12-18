@@ -56,14 +56,16 @@ Shader "Tome/QuestScroll" {
                     ribbon(p,float2(512,904),float2(493,943)));
     return 1-smoothstep(-1,2,min(wax,tails));
    }
-   float4 atlas(float2 p){
-    float4 c=tex2D(_MainTex,float2(p.x,1024-p.y)/float2(1536,1024));
+   float4 tintSeal(float4 c,float2 p){
     // Change only the red pigment within the seal silhouette, leaving
     // its highlights, shadows and neighbouring vellum intact.
     float pigment=smoothstep(.016,.126,c.r-c.g-.97*(c.g-c.b));
     float3 plum=float3(.62*c.r+.38*c.b,.75*c.g+.16*c.r+.09*c.b,.86*c.r+.14*c.b);
     c.rgb=lerp(c.rgb,plum,_Rival*waxMask(p)*pigment);
     return c;
+   }
+   float4 atlas(float2 p){
+    return tintSeal(tex2D(_MainTex,float2(p.x,1024-p.y)/float2(1536,1024)),p);
    }
    fixed4 frag(Varyings i):SV_Target{
     float2 feed=_Roll.xy*_Roll.w;
@@ -89,8 +91,8 @@ Shader "Tome/QuestScroll" {
     float4 sheet=tex2D(_MainTex,float2(i.uv.x,(y+feed.y)/height));
     if(i.detail.x>.5){
      float2 px=float2(10,12)+i.uv*float2(649,501);
-     if((feed.y>0||_Rival>.5)&&px.y<155)px.x-=94*smoothstep(435,452,px.x)*(1-smoothstep(519,545,px.x));
-     sheet=tex2D(_Atlas,px/float2(1536,1024));
+     if(feed.y>0&&px.y<155)px.x-=94*smoothstep(435,452,px.x)*(1-smoothstep(519,545,px.x));
+     sheet=tintSeal(tex2D(_Atlas,px/float2(1536,1024)),float2(px.x,1024-px.y));
      // A narrow glint travels round the wound leaf with its painted grain.
      float fold=abs(frac(i.uv.y*9.3+i.uv.x*.13)-.5);
      sheet.rgb*=1+i.detail.y*(.33*exp(-fold*20)-.28*exp(-abs(fold-.13)*25));

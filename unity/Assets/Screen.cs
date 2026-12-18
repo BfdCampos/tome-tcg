@@ -33,10 +33,11 @@ public abstract partial class GameScreen {
  // Key on the resting slot, never the caption (which can change during a click).
  readonly Dictionary<(string,float,float),(float hover,float press,float last)> buttonMotion=
   new Dictionary<(string,float,float),(float,float,float)>();
- void Button(float x,float y,float w,float h,string s,Action f,bool gold=false,int size=15){
+ void Button(float x,float y,float w,float h,string s,Action f,bool gold=false,int size=15,
+             Action<float,float,float> face=null,bool focus=false){
   // Draw the moving surface independently of the fixed touch target.
   Tap(x,y,w,h,f);
-  bool over=f!=null&&mouseX>=x&&mouseX<x+w&&mouseY>=y&&mouseY<y+h;
+  bool over=f!=null&&(focus||mouseX>=x&&mouseX<x+w&&mouseY>=y&&mouseY<y+h);
   var slot=(page,x,y);
   bool known=buttonMotion.TryGetValue(slot,out var motion);
   float dt=time-motion.last;
@@ -66,6 +67,7 @@ public abstract partial class GameScreen {
    for(int side=-1;side<=1;side+=2)
     Picture("glow",cx+side*bw*.42f-r,cy-r,r*2,r*2);
   }
+  if(face!=null){face(cx,cy+press*1.2f,scale);return;}
   T(bx+bw*.12f,by+press*1.2f,bw*.76f,bh,s,(int)Math.Round(size*scale),
     f==null?Dim:gilded?Ink:Paper,true);
  }
@@ -101,6 +103,7 @@ public abstract partial class GameScreen {
  }
  void Next(){
   ResetHand();play=new Move();enemy=game.Think(pip,me);Go("field");
+  BeginAwards();
  }
  static string Plus(int n)=>n<0?n.ToString():"+"+n;
  protected virtual void TomeLeaf(float x,float y,float size,float angle,float tilt){}
@@ -111,8 +114,8 @@ public abstract partial class GameScreen {
  protected const string NeutralTone="535966";
  protected abstract void SpellPage(string art,int colour,int mask,float x,float y,float w,float h);
  // Keep the third line short enough for the potency on an open page.
- static readonly string[][] faceRules={
-  new[]{"Win to deal","power plus","potency."},
+ protected static readonly string[][] faceRules={
+  new[]{"Win to deal","your full","attack."},
   new[]{"Win or tie to","deal 3 extra","damage."},
   new[]{"If you win,","gain 7 points","of shield."},
   new[]{"Each win adds","2 potency to","this spell."},

@@ -114,12 +114,15 @@ public static class BoundTomeMesh {
             int row=vertices.Count;
             float v=(y+.86f)/1.72f;
             float width=.13f-(.33f-radius)*.86f;
-            Add(-.692f,y,-radius,0,v);
+            // Overlap the closed hinge (-.695), but stay behind the open
+            // cover's clipping plane (-.693) so no spine tip pokes through.
+            const float hingeEdge=-.694f;
+            Add(hingeEdge,y,-radius,0,v);
             for(int i=0;i<=ArcSteps;i++){
                 float angle=PI*(i/(float)ArcSteps-.5f);
                 Add(-.72f-width*Cos(angle),y,radius*Sin(angle),(i+1f)/(ArcSteps+2),v);
             }
-            Add(-.692f,y,radius,1,v);
+            Add(hingeEdge,y,radius,1,v);
             return row;
         }
         public void Binding(int school){

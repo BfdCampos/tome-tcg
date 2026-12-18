@@ -73,10 +73,13 @@ public partial class Match {
   }
   if(m.cast!=null){var b=p.books[m.colour];b.Remove(m.cast);b.Add(m.cast);}
  }
- public int Value(Mage p,Spell s){
+ public int Value(Mage p,Spell s)=>Potency(p,s,s.colour,false);
+ int Potency(Mage p,Spell s,int colour,bool addingRed){
   if(s.dampen==turn)return 0;
-  int extra=s.Effect==8&&p.hp<=10?20:s.Effect==12?player.books[0].Count+bot.books[0].Count:0;
-  return s.card.Value(s.colour)+s.growth+extra;
+  int effect=s.card.Skill(colour);
+  int extra=effect==8&&p.hp<=10?20:
+            effect==12?player.books[0].Count+bot.books[0].Count+(addingRed?1:0):0;
+  return s.card.Value(colour)+s.growth+extra;
  }
  Spell Strongest(Mage p,IEnumerable<Spell> list)=>list.Where(s=>s!=null).OrderByDescending(s=>Value(p,s)).FirstOrDefault();
  void Remove(Mage p,Spell s,int kind){
@@ -100,12 +103,27 @@ public partial class Match {
   p.Gain(amount);
   if(p.shield>before)events.Add(Who(p)+" gained "+(p.shield-before)+" shield");
  }
+ // Project only this mage's choice. The rival's hidden learn can still
+ // affect Star Chart when both moves are revealed.
+ public int PreviewAttack(Mage p,Spell cast,int colour,Move plan)=>
+  AttackTotal(p,cast,colour,plan,out _);
+ int AttackTotal(Mage p,Spell cast,int colour,Move plan,out int potency){
+  int into=plan?.prepare==null?-1:plan.into;
+  potency=cast==null?0:Potency(p,cast,colour,into==0);
+  int strength=p.power+potency;
+  if(cast==null||colour==0){
+   for(int c=0;c<p.books.Length;c++){
+    // Reveal learns first, then brings the chosen spell to the top.
+    var top=cast!=null&&colour==c?cast:into==c?plan.prepare:p.Top(c);
+    if(top!=null&&top.card.Skill(c)==(cast==null?11:6))strength+=cast==null?3:2;
+   }
+  }
+  return Math.Max(0,strength);
+ }
  SideRecord Snapshot(Mage p,Move move){
-  var s=move.cast;
-  int potency=s==null?0:Value(p,s);
-  int aura=p.books.Count(t=>t.LastOrDefault()?.Effect==(s==null?11:6));
-  int strength=p.power+potency+(s==null?3*aura:move.colour==0?2*aura:0);
-  return new SideRecord(p,move,potency,Math.Max(0,strength));
+  // Both learns are already present in the books.
+  int attack=AttackTotal(p,move.cast,move.colour,null,out int potency);
+  return new SideRecord(p,move,potency,attack);
  }
  void Win(Mage p,Move a,Mage o,Move b,SideRecord strike){
   p.wins++;if(a.colour==2)p.blueWins++;
@@ -156,6 +174,8 @@ public partial class Match {
    if(a.cast?.Effect==1)Attack(bot,3,a.cast.card.name+" bonus");
    if(b.cast?.Effect==1)Attack(player,3,b.cast.card.name+" bonus");
   }else if(result==1)Win(player,a,bot,b,mine);else Win(bot,b,player,a,theirs);
+  mine.BeforeQuest(player);
+  theirs.BeforeQuest(bot);
   bool x=Check(player,a,result),y=Check(bot,b,-result);
   var t=Strongest(bot,bot.books.Select(l=>l.LastOrDefault()));
   var u=Strongest(player,player.books.Select(l=>l.LastOrDefault()));

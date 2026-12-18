@@ -1,0 +1,164 @@
+using System;
+
+namespace Tome {
+public abstract partial class GameScreen {
+    ClashRecord reward;
+    float rewardAt,impactTime;
+    protected virtual void QuestCue(bool complete){}
+    protected virtual void AwardOpacity(float alpha){}
+
+    // Reveal rewards once, after the clash. Both the timer and Skip use Next.
+    // A lethal hit has no next turn, so the result screen owns that cue.
+    void BeginAwards(){
+        if(game.history.Count==0){reward=null;return;}
+        var last=game.history[game.history.Count-1];
+        if(reward==last)return;
+        reward=last;
+        rewardAt=time;
+        if(last.player.Awarded)QuestCue(last.player.Completed);
+    }
+    bool RewardScroll(Mage side,Parchment roll){
+        if(page!="field"||reward==null||dragged!=null||play.abandon)return false;
+        bool mine=side==me;
+        var entry=mine?reward.player:reward.bot;
+        if(!entry.Awarded)return false;
+        float age=time-rewardAt;
+        if(age>3)return false;
+        // Several tasks can pay out in the same clash. Wind the old objective
+        // completely out of sight before changing the ink under the rollers.
+        int end=entry.Completed?QuestBook.Get(entry.questBefore).tasks.Count:entry.stepAfter;
+        int extra=end-entry.stepBefore-1;
+        int index=Math.Min(extra,(int)(age/.89f));
+        float local=age-index*.89f;
+        if(local>1.48f)return false;
+        float turn=RollEase(age/.21f)*(1-RollEase((local-1.1f)/.38f));
+        float facing=(mine?1:-1)*(1-turn)*(1-RollEase(roll.roll*1.45f));
+        float opened=turn+(1-turn)*RollEase(roll.roll);
+        float close=RollEase((local-.59f)/.24f);
+        float unroll=RollEase((local-.88f)/.25f);
+        float reveal=opened-(1+opened)*(close-unroll);
+        float strike=local<.85f?RollEase((local-.20f)/.30f):0;
+        bool next=local>=.85f&&index==extra;
+        int step=entry.stepBefore+index+(local>=.85f?1:0);
+        float cx=roll.cx+(mine?-12:9)*turn,cy=roll.cy-4*turn;
+        float w=roll.width+20*turn;
+        Picture("shadow",cx-w*.48f,cy+w*.07f,w*.96f,w*.29f);
+        ScrollPaper(mine?0:1,cx,cy,w,reveal,facing,next?side.Quest:entry.questBefore,
+                    next?side.step:step,false,0,strike);
+        RewardBurst(cx,cy,local,mine);
+        RewardChanges(entry,mine,age,false);
+        if(mine&&entry.Completed){
+            Triumph(302,315,age,extra*.89f);
+            RewardBurst(103,433,age,true,true);
+        }
+        return true;
+    }
+
+    void FinalAward(){
+        if(reward==null)return;
+        RewardChanges(reward.player,true,time-rewardAt,true);
+        RewardChanges(reward.bot,false,time-rewardAt,true);
+        if(!reward.player.Awarded)return;
+        float age=time-rewardAt;
+        var entry=reward.player;
+        int step=entry.Completed?QuestBook.Get(entry.questBefore).tasks.Count-1:entry.stepAfter-1;
+        ScrollPaper(0,291,614,163,RollEase(age/.25f),0,entry.questBefore,step,false,0,RollEase((age-.2f)/.3f));
+        if(entry.Completed)Triumph(108,614,age,0);
+        RewardBurst(291,614,age,true);
+    }
+
+    // Keep damage and restoration separate. A shield can absorb a hit,
+    // refill from a spell and receive a quest bonus in the same turn.
+    void CombatChanges(float age){
+        if(age<0||game.history.Count==0)return;
+        var last=game.history[game.history.Count-1];
+        Row(last.player,true,109,521);
+        Row(last.bot,false,291,302);
+        void Row(SideRecord side,bool mine,float x,float y){
+            int shield=side.shieldAfter-side.questShield-side.shieldBefore+side.blocked;
+            int power=side.powerAfter-side.questPower-side.powerBefore;
+            int n=(side.lost>0?1:0)+(side.blocked>0?1:0)+(side.healed>0?1:0)
+                 +(shield!=0?1:0)+(power!=0?1:0);
+            if(n==0)return;
+            float spacing=Math.Min(67,174f/n);
+            x-=(n-1)*spacing*.5f;
+            void Show(string icon,int amount,float delay){
+                if(amount==0)return;
+                StatChange(x,y,icon,amount,age-delay,false,spacing/67);
+                x+=spacing;
+            }
+            Show(mine?"shield0":"shield1",-side.blocked,0);
+            Show(mine?"heart0":"heart1",-side.lost,.045f);
+            Show(mine?"heart0":"heart1",side.healed,.32f);
+            Show(mine?"shield0":"shield1",shield,.32f);
+            Show("bolt0",power,.32f);
+        }
+    }
+
+    void RewardChanges(SideRecord side,bool mine,float age,bool final){
+        if(age>1.58f)return;
+        float x=mine?108:206,y=mine?251:166;
+        if(final){x=mine?108:291;y=565;}
+        bool pair=side.questPower!=0&&side.questShield!=0;
+        // The rival has a narrow pocket alongside the scroll. Stack there.
+        float dx=pair&&(mine||final)?34:0,dy=pair&&dx==0?14:0;
+        StatChange(x-dx,y-dy,"bolt0",side.questPower,age-.10f,true,mine?1:.88f);
+        StatChange(x+dx,y+dy,mine?"shield0":"shield1",side.questShield,age-.19f,true,mine?1:.88f);
+    }
+
+    void StatChange(float x,float y,string icon,int amount,float age,bool fleeting,float scale){
+        if(amount==0||age<0)return;
+        float rise=1-(float)Math.Pow(1-Unit(age/.64f),3);
+        float fade=fleeting?RollEase((age-1.01f)/.35f):0;
+        if(fade>=1)return;
+        float pulse=Wave((float)Math.PI*Unit(age/.35f));
+        float size=scale*(1+.15f*pulse);
+        y+=(fleeting?29:17)*(1-rise)-fade*12;
+        AwardOpacity((1-fade)*RollEase(age/.085f));
+        if(age<.47f){
+            float r=(fleeting?48:33)*Wave((float)Math.PI*age/.47f);
+            Picture("glow",x-r,y-r*.72f,r*2,r*1.44f);
+        }
+        float w=(Math.Abs(amount)>=10?68:55)*size;
+        float h=26*size;
+        Picture(icon,x-w*.5f,y-h*.5f,h*(icon=="bolt0"?.79f:1),h);
+        T(x-w*.5f+h-2,y-18*size,w-h+3,36*size,Plus(amount),
+          (int)Math.Round(21*size),amount>0?"105741":"802533",true);
+        AwardOpacity(1);
+    }
+
+    void Triumph(float x,float y,float age,float hold){
+        float rise=RollEase(age/.22f),fade=RollEase((age-hold-1.12f)/.34f);
+        if(fade>=1)return;
+        y+=13*(1-rise)-9*fade;
+        AwardOpacity(rise*(1-fade));
+        Picture("glow",x-95,y-36,190,72);
+        T(x-93,y-20,186,38,"Quest complete",22,PlayerInk,true);
+        for(int s=-1;s<=1;s+=2){
+            float dx=s*62*rise;
+            Box(x+Math.Min(0,dx),y+16,Math.Abs(dx),1.5f,"C58D34",1);
+            Flare(x+dx,y+16,7*(1-fade));
+        }
+        AwardOpacity(1);
+    }
+
+    void RewardBurst(float x,float y,float age,bool mine,bool large=false){
+        if(age>1.35f)return;
+        int count=large?23:11;
+        for(int i=0;i<count;i++){
+            float t=Unit((age-.046f*(i%5))/(large?1.14f:.83f));
+            if(t<=0||t>=1)continue;
+            float a=2.4f*i;
+            float d=(large?72:53)+22*(1-(1-t)*(1-t));
+            float px=x+Wave(a)*d,py=y+.65f*Wave(a+1.57f)*d-(large?94:23)*t;
+            float r=Wave(t*3.14159f)*(2+i%4);
+            float angle=45+90*t;
+            Rotate(angle,px,py);
+            Box(px-r*.55f,py-r*.55f,1.1f*r,1.1f*r,mine?"DA8D0B":"8845C6",.5f);
+            Box(px-r*.36f,py-r*.36f,.72f*r,.72f*r,mine?"FFF195":"ECD3FF",.5f);
+            Rotate(-angle,px,py);
+            if(i%4==0)Flare(px,py,2.2f*r);
+        }
+    }
+}
+}

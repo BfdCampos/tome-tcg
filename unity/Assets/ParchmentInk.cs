@@ -37,6 +37,23 @@ public static class ParchmentInk {
         Draw(font,text,b,cx,cy-(b.top+b.bottom)*scale*.5f,scale,pigment,leftAlign);
     }
 
+    public static void Attack(Font font,int amount,Texture2D atlas,Rect bolt,
+                              float cx,float cy,float width,float height){
+        // DrawTexture uses a top-left destination. Keep the rest of the
+        // lettering in its normal bottom-left pixel matrix.
+        var target=RenderTexture.active;
+        GL.PushMatrix();
+        try{
+            GL.LoadPixelMatrix(0,target.width,target.height,0);
+            var icon=new Rect(cx-width*.42f,target.height-cy-height*.29f,width*.33f,height*.58f);
+            Graphics.DrawTexture(icon,atlas,bolt,0,0,0,0);
+        }finally{
+            GL.PopMatrix();
+        }
+        Print(font,amount.ToString(),cx+width*.18f,cy,width*.48f,height*.54f,
+              new Color32(255,248,224,255));
+    }
+
     // The short lines used in the narrow tome columns are a single paragraph
     // on a loose page. Wrap to measured ink width and reserve four normal rows.
     public static void Paragraph(Font font,string[] source,float x,float cy,float width,float height,

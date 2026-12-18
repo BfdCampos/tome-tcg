@@ -34,7 +34,7 @@ public abstract partial class GameScreen {
         roll.cx=cx;
         roll.cy=cy;
         roll.width=w;
-        DrawParchment(p,roll,0);
+        if(!RewardScroll(p,roll))DrawParchment(p,roll,0);
         if(page=="field"){
             float half=Math.Max(h*.5f,w*(.27f+.11f*roll.roll));
             Tap(x,cy-half,w,half*2,()=>{
