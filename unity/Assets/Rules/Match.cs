@@ -9,6 +9,7 @@ public partial class Match {
  public List<string> events=new List<string>();
  public readonly List<ClashRecord> history=new List<ClashRecord>();
  Move pendingPlayer,pendingBot;
+ internal Spell ReturnedToPlayer {get;private set;}
  public bool AwaitingRewards=>pendingPlayer!=null;
  uint state;
  int Roll(int n){
@@ -53,7 +54,7 @@ public partial class Match {
   int high=int.MinValue;
   for(int c=0;c<3;c++){
    if(c==0&&p.redLock==turn)continue;
-   var choices=p.books[c].Where(s=>s.seal!=turn).ToList();
+   var choices=p.books[c].CombatOrder.Where(s=>s.seal!=turn).ToList();
    if(m.prepare!=null&&m.into==c)choices.Add(m.prepare);
    var best=choices.OrderByDescending(s=>s.card.Value(c)+s.growth+Roll(5)).FirstOrDefault();
    int score=Roll(16)+(best==null?0:3+best.card.Value(c))+(other.Top((c+1)%3)!=null?3:0);
@@ -73,7 +74,7 @@ public partial class Match {
    p.hand.Remove(m.prepare);m.prepare.colour=m.into;p.books[m.into].Add(m.prepare);
    if(m.prepare.Effect==18)Filter(p);
   }
-  if(m.cast!=null){var b=p.books[m.colour];b.Remove(m.cast);b.Add(m.cast);}
+  if(m.cast!=null)p.books[m.colour].Activate(m.cast);
  }
  public int Value(Mage p,Spell s)=>Potency(p,s,s.colour,false);
  int Potency(Mage p,Spell s,int colour,bool addingRed){
@@ -84,12 +85,19 @@ public partial class Match {
   return s.card.Value(colour)+s.growth+extra;
  }
  Spell Strongest(Mage p,IEnumerable<Spell> list)=>list.Where(s=>s!=null).OrderByDescending(s=>Value(p,s)).FirstOrDefault();
- void Remove(Mage p,Spell s,int kind){
+ void Remove(Mage p,Spell s,int kind,SideRecord source=null){
+  if(kind==9&&source?.cast==null)throw new ArgumentException("A return needs a source spell.");
   if(s==null||s.colour<0||!p.books[s.colour].Remove(s))return;
   s.colour=-1;s.seal=s.dampen=s.growth=0;
-  if(kind==9)p.hand.Add(s);
+  if(kind==9){
+   p.hand.Add(s);
+   if(p==player)ReturnedToPlayer=s;
+   source.returnedPage=s.card.Copy();
+   events.Add(source.cast.name+" returned "+s.card.name+" to hand");
+   return;
+  }
   if(kind==15){p.deck.Add(s);Shuffle(p.deck);}
-  events.Add(Who(p)+" · "+s.card.name+(kind==9?" returned":kind==15?" buried":" destroyed"));
+  events.Add(Who(p)+" · "+s.card.name+(kind==15?" buried":" destroyed"));
  }
  void Attack(Mage target,int amount,string source){
   int before=target.hp,block=target.absorbed;
@@ -139,7 +147,7 @@ public partial class Match {
    int bonus=strike.value-s.card.Value(a.colour)-s.growth;
    if(bonus>0)events.Add(s.card.name+" gained "+bonus+" potency");
   }
-  Attack(o,strike.attack,s?.card.name??"Power");
+  Attack(o,strike.attack,s?.card.name??"No spell");
   switch(s?.Effect){
    case 1:Attack(o,3,s.card.name+" bonus");break;
    case 2:Shield(p,7);break;
@@ -148,7 +156,7 @@ public partial class Match {
     if(target!=null){target.dampen=turn+1;events.Add(target.card.name+" dampened next turn");}
     break;
    case 5:Attack(o,2,s.card.name+" bonus");break;
-   case 9:case 15:Remove(o,target,s.Effect);break;
+   case 9:case 15:Remove(o,target,s.Effect,strike);break;
    case 10:Filter(p);break;
    case 13:
     var best=Strongest(o,o.All);
@@ -177,6 +185,7 @@ public partial class Match {
   if(AwaitingRewards)throw new InvalidOperationException("The previous clash is still pending.");
   if(Over||!player.Legal(a,turn)||!bot.Legal(b,turn))throw new ArgumentException("Illegal commitment");
   events.Clear();
+  ReturnedToPlayer=null;
   Reveal(player,a);Reveal(bot,b);
   var mine=Snapshot(player,a);
   var theirs=Snapshot(bot,b);
@@ -195,8 +204,8 @@ public partial class Match {
  public void FinishClash(){
   if(!AwaitingRewards)return;
   bool x=Check(player,pendingPlayer,result),y=Check(bot,pendingBot,-result);
-  var t=Strongest(bot,bot.books.Select(l=>l.LastOrDefault()));
-  var u=Strongest(player,player.books.Select(l=>l.LastOrDefault()));
+  var t=Strongest(bot,bot.books.Select(l=>l.Top));
+  var u=Strongest(player,player.books.Select(l=>l.Top));
   if(x)Remove(bot,t,16);
   if(y)Remove(player,u,16);
   history[history.Count-1].Update(this);

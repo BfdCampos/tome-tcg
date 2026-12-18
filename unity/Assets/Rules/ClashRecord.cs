@@ -3,6 +3,7 @@ namespace Tome {
 // in another colour or library edit cannot change an earlier clash.
 public sealed class SideRecord {
  public readonly Card cast,learned;
+ public Card returnedPage {get;internal set;}
  public readonly int colour,into,value,attack;
  public readonly int hpBefore,powerBefore,shieldBefore;
  public readonly int questBefore,stepBefore;

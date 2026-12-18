@@ -76,10 +76,29 @@ public class Spell {
  public int colour=-1,growth,seal,dampen;
  public int Effect=>card.Skill(colour);
 }
-public sealed class SpellTome : System.Collections.ObjectModel.Collection<Spell> {
+public sealed class SpellTome : IReadOnlyList<Spell> {
+ // A cast changes the active spell, never the binding. Retain the combat
+ // order too, so removing the active spell uncovers its predecessor.
+ readonly List<Spell> pages=new List<Spell>(),active=new List<Spell>();
  public int School {get;}
  public SpellTome(int school){School=school;}
- public Spell Top=>Count==0?null:this[Count-1];
+ public int Count=>pages.Count;
+ public Spell this[int index]=>pages[index];
+ public IEnumerator<Spell> GetEnumerator()=>pages.GetEnumerator();
+ System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
+ internal IEnumerable<Spell> CombatOrder=>active;
+ public Spell Top=>active.Count==0?null:active[active.Count-1];
+ public void Add(Spell spell){pages.Add(spell);active.Add(spell);}
+ public bool Remove(Spell spell){
+  if(!pages.Remove(spell))return false;
+  active.Remove(spell);
+  return true;
+ }
+ internal void Activate(Spell spell){
+  if(Top==spell)return;
+  if(!active.Remove(spell))throw new ArgumentException("Spell is not in this tome.");
+  active.Add(spell);
+ }
 }
 public class Move {
  public Spell prepare,cast;
@@ -90,7 +109,7 @@ public class Mage {
  public int hp=80,power=10,shield,absorbed,lost,wins,redLock,step,blueWins;
  public List<Spell> deck=new List<Spell>(),hand=new List<Spell>();
  public readonly SpellTome[] books={new SpellTome(0),new SpellTome(1),new SpellTome(2)};
- public IEnumerable<Spell> All=>books.SelectMany(b=>b);
+ public IEnumerable<Spell> All=>books.SelectMany(b=>b.CombatOrder);
  public List<int> quests=Enumerable.Range(0,QuestBook.Count).ToList();
  public int Quest=>quests.Count==0?-1:quests[0];
  public Spell Top(int c)=>books[c].Top;
