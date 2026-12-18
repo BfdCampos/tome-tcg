@@ -6,7 +6,7 @@ using static UnityEngine.Mathf;
 // surface positions are expressed in the coordinate system of that joint.
 public class WizardModel {
     public Transform hand;
-    readonly bool hero;
+    readonly bool hero,wildflower,meadow;
     readonly Transform torso, head, hat, arm, freeArm, tails, eyes;
     readonly string coat, lining, scarf, trim, crown;
     const string Skin="FFE6C2", Hair="FFF3D5", Leather="834535", Boot="46263A",
@@ -72,13 +72,15 @@ public class WizardModel {
             return P((rx+r)*Cos(u),y+h*Sin(Tau*v)+tilt*Cos(u),(rz+r)*Sin(u));
         });
     }
-    public WizardModel(Transform parent,bool hero){
+    public WizardModel(Transform parent,bool hero,WizardHat headwear,WizardOutfit outfit){
         this.hero=hero;
-        coat=hero?"245364":"403556";
-        lining=hero?"759153":"675577";
-        scarf=hero?"EC421C":"733F49";
-        trim=hero?"FDC368":"F3C1A2";
-        crown=hero?"FFE1AE":"F55921";
+        wildflower=headwear==WizardHat.Wildflower;
+        meadow=outfit==WizardOutfit.Meadow;
+        coat=meadow?"245364":"403556";
+        lining=meadow?"759153":"675577";
+        scarf=meadow?"EC421C":"733F49";
+        trim=meadow?"FDC368":"F3C1A2";
+        crown=wildflower?"FFE1AE":"F55921";
         torso=Joint(parent,"Spine",P(0,.58f,0));
         head=Joint(torso,"Head",P(0,.833f,0));
         head.localScale=P(1.16f,1.04f,1.09f);
@@ -87,7 +89,7 @@ public class WizardModel {
         tails=Joint(torso,"Streamers",P(.23f,.52f,.23f));
         arm=Joint(torso,"Casting sleeve",P(-.253f,.395f,-.012f));
         freeArm=Joint(torso,"Free sleeve",P(.253f,.395f,-.012f));
-        hand=Joint(arm,"Staff socket",P(-.477f,.025f,-.368f));
+        hand=Joint(arm,"Weapon socket",P(-.477f,.025f,-.368f));
         for(int s=-1;s<=1;s+=2){
             Leg(parent,s);
             Sleeve(s<0?arm:freeArm,s);
@@ -150,7 +152,7 @@ public class WizardModel {
         Surface(torso,"Lining",Shadow,64,4,(u,v)=>Hem(u,.28f*(1-v),-.005f));
         Surface(torso,"Hem",trim,64,3,(u,v)=>Hem(u,.087f*v,.006f));
         Surface(torso,"Woven border",trim,64,2,(u,v)=>Hem(u,.11f+.018f*v,.006f));
-        if(hero){
+        if(meadow){
             Surface(torso,"Moss panels",lining,64,12,(u,v)=>{
                 float lift=.13f+.45f*v;
                 return Hem(u,lift,Cos(6*u)<-.2f?.006f:-.013f);
@@ -193,7 +195,7 @@ public class WizardModel {
         // A drooping crown, tip rolled forward along the local X tangent.
         float bend=SmoothStep(0,1,(v-.39f)*1.71f);
         float x=.59f*v*v+.121f*bend;
-        float y=.07f+(hero?.665f:.718f)*Sin(v*2.05f)-.36f*bend*bend;
+        float y=.07f+(wildflower?.665f:.718f)*Sin(v*2.05f)-.36f*bend*bend;
         float a=2.28f*bend+.17f*v;
         float r=.541f*Pow(1-v,.77f);
         float fold=.026f*Sin(6*u+v*4)+.022f*Cos(3*u-v*5);
@@ -203,17 +205,17 @@ public class WizardModel {
     void Hat(){
         Surface(hat,"Velvet underside","653447",72,8,(u,v)=>Brim(u,.34f+.54f*v)-P(0,.028f,0));
         Surface(hat,"Rippling brim",crown,72,14,(u,v)=>Brim(u,.88f-.427f*v));
-        Surface(hat,"Bound edge",hero?"D98859":"AC3A28",72,6,(u,v)=>{
+        Surface(hat,"Bound edge",wildflower?"D98859":"AC3A28",72,6,(u,v)=>{
             return Brim(u,.879f+.017f*Sin(v*PI))-P(0,.014f*(1+Cos(v*PI)),0);
         });
-        Surface(hat,"Gold thread",hero?"D68452":"FFB84D",72,2,(u,v)=>Brim(u,.829f-.017f*v)+P(0,.005f,0));
-        Surface(hat,"Meander",hero?"E59A65":"D64B28",144,2,(u,v)=>Brim(u,.77f+.027f*Cos(18*u)-.013f*v)+P(0,.005f,0));
+        Surface(hat,"Gold thread",wildflower?"D68452":"FFB84D",72,2,(u,v)=>Brim(u,.829f-.017f*v)+P(0,.005f,0));
+        Surface(hat,"Meander",wildflower?"E59A65":"D64B28",144,2,(u,v)=>Brim(u,.77f+.027f*Cos(18*u)-.013f*v)+P(0,.005f,0));
         Surface(hat,"Floppy crown",crown,56,50,Cap);
         // Tiny familiar nestled over the brim.
         for(int s=-1;s<=1;s+=2)
             Oval(hat,Shadow,Cap(5.17f+s*.149f,.195f+s*.012f),P(.031f,.038f,.03f));
         Oval(hat,Shadow,Cap(5.17f,.112f),P(.086f,.067f,.047f),16);
-        if(!hero)return;
+        if(!wildflower)return;
         var bloom=Joint(hat,"Wildflower",P(.028f,.299f,.418f));
         bloom.localEulerAngles=P(-24,-24,16);
         for(int i=0;i<6;i++){
@@ -232,7 +234,7 @@ public class WizardModel {
     void Scarf(){
         for(int i=0;i<3;i++){
             float sign=i%2==0?1:-1;
-            Surface(torso,"Scarf folds",i==1?(hero?"FF6F22":"985448"):scarf,44,12,(u,v)=>{
+            Surface(torso,"Scarf folds",i==1?(meadow?"FF6F22":"985448"):scarf,44,12,(u,v)=>{
                 float rx=.399f+.067f*Cos(v*Tau);
                 float y=.492f+.064f*i+.086f*Sin(v*Tau)+.059f*sign*Cos(u)-.091f*Pow(Max(0,-Sin(u)),4);
                 return P(rx*Cos(u),y,rx*Sin(u));
@@ -247,8 +249,8 @@ public class WizardModel {
                 float z=.321f*v+.091f*Sin(v*4)+(.022f+trimOffset)*Sin(u);
                 return P(x,y,z);
             }
-            Surface(tails,"Flying scarf",i==1?scarf:hero?"CD3216":"562D40",16,32,(u,v)=>Tail(u,v,0));
-            Surface(tails,"Ribbon trim",hero?"FF9F2B":"C48663",16,4,(u,v)=>Tail(u,.917f+.039f*v,.004f));
+            Surface(tails,"Flying scarf",i==1?scarf:meadow?"CD3216":"562D40",16,32,(u,v)=>Tail(u,v,0));
+            Surface(tails,"Ribbon trim",meadow?"FF9F2B":"C48663",16,4,(u,v)=>Tail(u,.917f+.039f*v,.004f));
         }
     }
     void Gear(){
@@ -262,14 +264,14 @@ public class WizardModel {
             var clasp=Joint(torso,"Clasp",P(-.044f,.314f,.366f*side),-45);
             for(int layer=0;layer<3;layer++){
                 float w=.124f-layer*.026f;
-                string color=layer==0?Boot:layer==1?Buckle:hero?"B5642C":"E43318";
+                string color=layer==0?Boot:layer==1?Buckle:meadow?"B5642C":"E43318";
                 Surface(clasp,"Bezel",color,4,4,(u,v)=>{
                     float rad=(v==1?.001f:w)*(v==0?.82f:1);
                     return P(-side*Cos(u+.785f)*rad,Sin(u+.785f)*rad,side*(.027f*layer+.038f*(v-.5f)));
                 });
             }
         }
-        if(!hero)return;
+        if(!meadow)return;
         var bag=Joint(torso,"Satchel",P(.223f,.063f,.39f),9);
         bag.localEulerAngles=P(-12,-14,9);
         bag.localScale=P(1.06f,1.12f,1);
@@ -302,7 +304,7 @@ public class WizardModel {
         eyes.localScale=P(1,Max(.086f,1-hurt-Clamp01((Sin(clock*1.7f)-.993f)*160)),1);
     }
 
-    // Solve from shoulder to wrist, then from wrist to crystal. The sleeve
+    // Solve from shoulder to wrist, then orient the weapon grip. The sleeve
     // and fingers remain fixed to their joints through the entire stroke.
     public void Aim(Transform view,Vector3 focus,float charge,float release){
         float weight=Clamp01(charge+release);
@@ -310,18 +312,18 @@ public class WizardModel {
         float stroke=release/(charge+release);
         Vector3 aim=Vector3.ProjectOnPlane(focus-arm.position,view.forward).normalized;
         float side=hero?1:-1;
-        // Retract the arm toward the waist and load the staff upright.
+        // Retract the arm toward the waist and tilt the grip upright.
         // On release, both project along the same line through the focus.
         Vector3 windArm=view.TransformDirection(P(side*.55f,-.39f,-.74f));
-        Vector3 windStaff=view.TransformDirection(P(side*.23f,.54f,-.81f));
+        Vector3 windGrip=view.TransformDirection(P(side*.23f,.54f,-.81f));
         Vector3 punch=aim*.71f-view.forward*.704f;
         float reach=hero?.61f:.515f;
         Vector3 axis=aim*reach-view.forward*Sqrt(1-reach*reach);
         Vector3 forearm=Vector3.Slerp(windArm,punch,stroke);
-        Vector3 shaft=Vector3.Slerp(windStaff,axis,stroke);
+        Vector3 direction=Vector3.Slerp(windGrip,axis,stroke);
         var reachRotation=Quaternion.FromToRotation(hand.position-arm.position,forearm);
         arm.rotation=Quaternion.Slerp(Quaternion.identity,reachRotation,weight)*arm.rotation;
-        var aimRotation=Quaternion.FromToRotation(hand.up,shaft);
+        var aimRotation=Quaternion.FromToRotation(hand.up,direction);
         hand.rotation=Quaternion.Slerp(Quaternion.identity,aimRotation,weight)*hand.rotation;
     }
 }

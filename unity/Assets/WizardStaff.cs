@@ -3,8 +3,9 @@ using UnityEngine;
 
 // Staff-local Y follows the grip. The crystal and its orbit share the same
 // anchor so a projectile starts at the crystal even while the arm swings.
-public sealed class WizardStaff {
-    public Transform tip { get; }
+public sealed class WizardStaff : IWizardWeapon {
+    public enum Stone { Sunstone, Amethyst }
+    public Transform CastOrigin { get; }
     readonly Transform crystal, spiral, glint;
     readonly Transform[] sparks = new Transform[12];
     readonly MeshRenderer facets, trails;
@@ -183,7 +184,7 @@ public sealed class WizardStaff {
         return b.Bake("Twisted rowan");
     }
 
-    static Mesh Jewel() {
+    static Mesh Jewel(Stone stone) {
         var b=new Sculpt();
         Vector3 p=Vector3.up*.312f, q=Vector3.down*.233f;
         const int sides=8;
@@ -206,7 +207,7 @@ public sealed class WizardStaff {
                 b.Face(2,q,rim[i]*1.02f,Vector3.Lerp(rim[i],rim[n],.1f));
             }
         }
-        return b.Bake("Sunstone");
+        return b.Bake(stone.ToString());
     }
 
     static Mesh Glint(){
@@ -237,22 +238,24 @@ public sealed class WizardStaff {
         streaks[i]=new[]{colours[i][1],colours[i][2]};
     }
 
-    public WizardStaff(Transform hand,bool hero) {
+    public WizardStaff(Transform hand,bool hero,Stone stone) {
+        bool sunstone=stone==Stone.Sunstone;
         var staff=Node(hand,"Rowan staff");
         Mount(staff,Carve(),WizardMaterials.Get("572832"),WizardMaterials.Get("9C4825"),
             WizardMaterials.Get("FFA72B"),WizardMaterials.Glow("FFE78E"),
-            WizardMaterials.Get(hero?"358440":"B32527"),WizardMaterials.Get(hero?"9FD949":"FF8924"));
+            WizardMaterials.Get(sunstone?"358440":"B32527"),WizardMaterials.Get(sunstone?"9FD949":"FF8924"));
         Palette(0,"BD183B","FF5437","FFBD7C");
         Palette(1,"048467","2BE990","CBFF94");
         Palette(2,"1158DE","29BFFF","BAF8FF");
-        if(hero)Palette(3,"EF7211","FFBF17","FFF694");
+        if(sunstone)Palette(3,"EF7211","FFBF17","FFF694");
         else Palette(3,"6314A6","BA50FC","F5C4FF");
         Palette(Pearl,"A097C5","E3DCFF","FFF9E9");
         idle=3;
-        tip=Node(staff,"Focus");
+        var tip=Node(staff,"Focus");
+        CastOrigin=tip;
         tip.localPosition=Vector3.up*1.085f;
         crystal=Node(tip,"Gem");
-        facets=Mount(crystal,Jewel(),colours[idle]);
+        facets=Mount(crystal,Jewel(stone),colours[idle]);
         glint=Node(tip,"Catchlight");
         Mount(glint,Glint(),WizardMaterials.Glow("FFFFED"));
         glint.localPosition=new Vector3(-.086f,.128f,hero?.118f:-.118f);
@@ -279,9 +282,9 @@ public sealed class WizardStaff {
         }
         crystal.localRotation=Quaternion.Euler(0,clock*67+charge*180,0);
         crystal.localScale=Vector3.one*(1+.26f*energy+.022f*Mathf.Sin(clock*4));
-        // The camera projects tip.position for the beam. Move the socket
+        // The camera projects CastOrigin for the beam. Move the socket
         // itself so the gem, glint, particles and beam never drift apart.
-        tip.localPosition=Vector3.up*(1.085f+.014f*Mathf.Sin(clock*3)*(1-burst)+.041f*charge);
+        CastOrigin.localPosition=Vector3.up*(1.085f+.014f*Mathf.Sin(clock*3)*(1-burst)+.041f*charge);
         float twinkle=Mathf.Pow(.5f+.5f*Mathf.Cos(clock*3+(index==Pearl?0:idle)),6);
         glint.localScale=Vector3.one*(.026f+.087f*twinkle+.079f*energy);
         glint.localRotation=Quaternion.Euler(0,0,clock*49);

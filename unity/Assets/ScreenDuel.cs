@@ -15,12 +15,13 @@ public abstract partial class GameScreen {
 
  Mage shownPile;
  float pileTapped;
+ protected virtual void PageStack(PageFinish finish,float x,float y,float w,float h)=>Picture("stack",x,y,w,h);
  void Pile(int x,int y,Mage owner){
   int count=owner.deck.Count;
   bool mine=owner==me;
   if(count>0){
    Picture("shadow",x-8,y+(mine?10:24),62,mine?44:54);
-   Picture("stack",x+(mine?4:0),y-(mine?9:0),mine?38:46,mine?54:65);
+   PageStack(owner.deck[0].finish,x+(mine?4:0),y-(mine?9:0),mine?38:46,mine?54:65);
   }
   Tap(x-3,y-(mine?11:3),52,mine?59:71,()=>{shownPile=owner;pileTapped=time;});
   if(owner!=shownPile)return;
@@ -196,7 +197,7 @@ public abstract partial class GameScreen {
   for(int i=-1;i<=1;i++)Box(345,41+i*6,19,2,Paper,1);
   Tap(330,17,50,51,()=>{back="field";Go("help");});
   Scroll(pip,23,132,127,83);
-  Scroll(me,247,329+HeroDrop,131,86);
+  Scroll(me,247,329+PlayerDrop,131,86);
   Row(me);
   Pile(336,431+PlayerDrop,me);
  }

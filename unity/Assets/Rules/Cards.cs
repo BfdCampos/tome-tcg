@@ -58,7 +58,9 @@ namespace Tome {
  new Card("Scout's Omen","lucky-clover-wand",1,3,18),
  new Card("Frost-Ember Twin","frost-burn",0,3,5,"Pyro / Cryo",1,2,4)};
 }
+public enum PageFinish { Plain, Sun, Moon }
 [Serializable] public class Library {
+ public PageFinish finish;
  public List<Card> cards=Card.Starter();
  public List<int> deck=Enumerable.Range(0,13).ToList();
  public void RestoreLegacyColours(string json){
@@ -70,8 +72,14 @@ namespace Tome {
 }
 public class Spell {
  public Card card;
+ public PageFinish finish;
  public int colour=-1,growth,seal,dampen;
  public int Effect=>card.Skill(colour);
+}
+public sealed class SpellTome : System.Collections.ObjectModel.Collection<Spell> {
+ public int School {get;}
+ public SpellTome(int school){School=school;}
+ public Spell Top=>Count==0?null:this[Count-1];
 }
 public class Move {
  public Spell prepare,cast;
@@ -81,11 +89,11 @@ public class Move {
 public class Mage {
  public int hp=80,power=10,shield,absorbed,lost,wins,redLock,step,blueWins;
  public List<Spell> deck=new List<Spell>(),hand=new List<Spell>();
- public List<Spell>[] books={new List<Spell>(),new List<Spell>(),new List<Spell>()};
+ public readonly SpellTome[] books={new SpellTome(0),new SpellTome(1),new SpellTome(2)};
  public IEnumerable<Spell> All=>books.SelectMany(b=>b);
- public List<int> quests=Enumerable.Range(0,7).ToList();
+ public List<int> quests=Enumerable.Range(0,QuestBook.Count).ToList();
  public int Quest=>quests.Count==0?-1:quests[0];
- public Spell Top(int c)=>books[c].LastOrDefault();
+ public Spell Top(int c)=>books[c].Top;
  public void Draw(){if(deck.Count>0){hand.Add(deck[0]);deck.RemoveAt(0);}}
  public void Hit(int n){
   int absorb=Math.Min(shield,n);shield-=absorb;absorbed+=absorb;

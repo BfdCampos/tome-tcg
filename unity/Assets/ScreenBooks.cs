@@ -170,24 +170,22 @@ public abstract partial class GameScreen {
         y=SlotY(id)+(SpineY-SlotY(id))*lift-14*Wave(lift*(float)Math.PI);
         hinge=(float)Math.Cos(unfold*Math.PI);
     }
+    protected virtual void OpenVolume(int school,int count,float spine,float y,float w,float h,float tilt,float opening){
+        // Logical faces for non-Unity screen probes.
+        if(opening>=1){Picture("open"+school,spine-w,y-h*.5f,w*2,h);return;}
+        float hinge=(float)Math.Cos(opening*Math.PI);
+        if(opening>0)Picture("leafR"+school,spine,y-h*.5f,w,h);
+        if(hinge>.005f)EngravedTome(school,spine+w*hinge*.5f,y,w*hinge,h,tilt,count);
+        if(hinge<-.005f)Picture("leafL"+school,spine+w*hinge,y-h*.5f,-w*hinge,h);
+    }
     void DrawMovingBook(int id,bool pinned){
         rivalBook=id>=3;
         float t=coverTravel[id];
         int c=id%3;
         BookPose(id,t,out float spine,out float y,out float w,out float h,out float hinge);
-        float left=spine+Math.Min(0,hinge)*w;
-        if(t>=1){
-            Picture("open"+c,spine-w,y-h*.5f,w*2,h);
-            BookPages(id,pinned);
-        }else{
-            if(t>.37f)Picture("leafR"+c,spine,y-h*.5f,w,h);
-            if(hinge>.005f){
-                int learned=(id<3?me:pip).books[c].Count;
-                EngravedTome(c,spine+w*hinge*.5f,y,w*hinge,h,1-EaseBook(t/.72f),learned);
-            }else if(hinge<-.005f){
-                Picture("leafL"+c,left,y-h*.5f,-w*hinge,h);
-            }
-        }
+        int learned=(id<3?me:pip).books[c].Count;
+        OpenVolume(c,learned,spine,y,w,h,1-EaseBook(t/.72f),EaseBook((t-.37f)/.63f));
+        if(t>=1)BookPages(id,pinned);
         if(id==bookTarget){
             float age=time-liftStart;
             UnbindMagic(id,age);

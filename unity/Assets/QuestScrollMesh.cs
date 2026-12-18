@@ -7,7 +7,7 @@ using static UnityEngine.Mathf;
 public sealed class QuestScrollMesh {
     public Mesh Mesh { get; }
 
-    const int Across=40, Along=40, Around=40;
+    const int Across=40, Along=88, Around=40;
     const int SheetSize=(Across+1)*(Along+1);
     const float Closed=.439f, Open=.624f;
     const float RollRadius=.116f;
@@ -99,27 +99,32 @@ public sealed class QuestScrollMesh {
         indices.Add(c);indices.Add(b);indices.Add(d);
     }
     public void Pose(float reveal,float top=0,float bottom=0){
-        reveal=Clamp01(reveal);
+        reveal=Clamp(reveal,-1,1);
         if(Abs(reveal-previous)<.00001f&&top==previousTop&&bottom==previousBottom)return;
         previous=reveal;
         previousTop=top;
         previousBottom=bottom;
-        float baseAxis=Lerp(Closed,Open,reveal);
+        // Negative reveal winds the sheet back until the spindles touch.
+        float wind=Max(0,-reveal);
+        float baseAxis=Lerp(Lerp(Closed,Open,reveal),.136f,wind);
         float upper=baseAxis+top,lower=baseAxis+bottom;
         for(int y=0;y<=Along;y++){
             float py=Lerp(-lower,upper,(float)y/Along);
             float distance=Min(upper-py,lower+py);
+            float feed=Clamp01((upper-py<lower+py?top:bottom)*3);
             float curl=1-SmoothStep(0,1,distance/.20f);
             float shade=1-SmoothStep(0,1,(distance-.09f)/.105f);
+            // Bend the final few millimetres into the tangent of the roll.
+            float lip=feed*Exp(-Pow((distance-.117f)*17,2));
             for(int x=0;x<=Across;x++){
                 int i=y*(Across+1)+x;
                 float px=.89f*(2f*x/Across-1);
                 float bow=.033f*px*px-.018f+.009f*Sin(px*4+py*6);
-                vertices[i]=new Vector3(px,py,bow+.039f*curl);
+                vertices[i]=new Vector3(px,py,bow+.039f*curl-.063f*lip);
                 // World-space paper pitch is constant through the entire
                 // reveal. The ends feed out more text, never scaling it.
                 uv[i]=new Vector2(.5f+px*.5f,.5f+py/1.52f);
-                detail[i]=new Vector2(0,shade);
+                detail[i]=new Vector2(0,shade+.62f*lip);
             }
         }
         for(int j=0;j<Around;j++){
@@ -129,15 +134,19 @@ public sealed class QuestScrollMesh {
                 int start=SheetSize+side*RollerSize+j*Profile.Length;
                 int sign=side==0?1:-1;
                 float axis=side==0?upper:lower;
-                float turn=(axis-Open)/RollRadius;
+                float released=axis-baseAxis;
+                float roll=Clamp01(released);
+                // Each turn pays out less paper as the winding thins.
+                float turn=(baseAxis-Open)/RollRadius+released/(RollRadius*(1-.095f*roll));
                 float s=Sin(a+sign*turn),c=Cos(a+sign*turn);
                 for(int k=0;k<Profile.Length;k++){
                     Station station=Profile[k];
                     Vector3 art=side==0?station.upper:station.lower;
-                    float radius=station.radius;
+                    float radius=station.radius*(1-(Abs(station.x)<.8f?.18f:.045f)*roll);
+                    if(Abs(station.x)<.8f)radius=Lerp(radius,.136f,wind);
                     vertices[start+k]=new Vector3(station.x,sign*axis+radius*s,-.095f-radius*c);
                     uv[start+k]=new Vector2((art.x-10)/649f,1-(art.y-art.z*sample-511)/501f);
-                    detail[start+k]=Vector2.right;
+                    detail[start+k]=new Vector2(1,roll);
                 }
             }
         }

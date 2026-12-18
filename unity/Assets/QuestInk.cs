@@ -9,6 +9,7 @@ public sealed class QuestInk {
     readonly Material paper;
     static readonly Color32 Walnut=new Color32(43,20,11,255);
     static readonly Color32 Rust=new Color32(110,28,10,255);
+    static readonly Color32 Plum=new Color32(91,25,112,255);
     static readonly Color32 Faded=new Color32(127,86,47,255);
     readonly Font title,body;
     readonly Texture2D equipment;
@@ -18,7 +19,7 @@ public sealed class QuestInk {
         public RenderTexture image;
         public string heading;
         public int step;
-        public readonly string[] lines=new string[Tome.Match.Goals.GetLength(1)],rewards=new string[Tome.Match.Goals.GetLength(1)];
+        public readonly string[] lines=new string[Tome.QuestBook.MaxSteps],rewards=new string[Tome.QuestBook.MaxSteps];
     }
 
     public QuestInk(Texture2D equipment,Font title,Font body,Material paper){
@@ -67,12 +68,18 @@ public sealed class QuestInk {
             RenderTexture.active=sheet.image;
             GL.LoadPixelMatrix(0,Width,0,height);
             if(count==0){
-                Print(title,heading??"Journey complete",512,384,704,78,Walnut);
+                Print(title,heading??"Journey complete",512,384,704,78,slot==1?Plum:Walnut);
             }else{
-                Print(title,heading,512,478+extra,711,72,Rust);
-                for(int i=0;i<count;i++)
-                    Objective(sheet,i,512,382+extra-i*Pitch,724,70,i<step?Faded:Walnut);
-                Print(body,(Mathf.Clamp(step,0,count-1)+1)+"/"+count,512,284,166,56,Rust);
+                int active=Mathf.Clamp(step,0,count-1);
+                int anchor=extra-active*Pitch;
+                Print(title,heading,512,478+anchor,711,72,slot==1?Plum:Rust);
+                for(int i=0;i<count;i++){
+                    // History and upcoming rows stay behind the two rollers
+                    // until the parchment is pulled beyond its preview pose.
+                    int y=382+extra-i*Pitch+(i<active?76:i>active?-76:0);
+                    Objective(sheet,i,512,y,724,70,i<active?Faded:Walnut);
+                }
+                Print(body,(active+1)+"/"+count,512,284+anchor,166,56,Rust);
             }
         }finally{
             GL.PopMatrix();
@@ -82,12 +89,14 @@ public sealed class QuestInk {
         return sheet.image;
     }
 
+    public static bool Wraps(string goal,string reward)=>(goal?.Length??0)+2+(reward?.Length??0)>21;
+
     void Objective(Sheet sheet,int i,float cx,float cy,float width,float height,Color32 ink){
         string goal=sheet.lines[i],reward=sheet.rewards[i];
         string entry=goal+"  "+reward;
         // A blue cast fits one line. Keeping the first two objectives on
         // one baseline also keeps the completed stroke through their ink.
-        if(entry.Length<=21){
+        if(!Wraps(goal,reward)){
             Print(body,entry,cx,cy,width,height,ink);
             return;
         }

@@ -21,23 +21,63 @@ static Move Prepare(Mage side,string name,int colour=-1){
 var lib=new Library();
 var g=new Match(lib,1);
 var p=g.player;
+var tomes=p.books.Concat(g.bot.books).ToArray();
+Test(tomes.Distinct().Count()==6&&tomes.All(t=>t.Top==null));
+Test(tomes.Select(t=>t.School).SequenceEqual(new[]{0,1,2,0,1,2}));
 var saved=p.hand.ToList();
 g.Open(p,1,saved);
 Test(p.hand.Count==4&&!p.hand.Take(3).Intersect(saved).Any());
 g.bot.quests.Clear();p.quests.Clear();
 var hit=new Move{colour=0};
 var miss=new Move{colour=1};
+static void CheckQuestRecord(SideRecord side,int before,int step,int after,int next,bool awarded,bool completed){
+ Test((side.questBefore,side.stepBefore,side.questAfter,side.stepAfter)==(before,step,after,next));
+ Test(side.Awarded==awarded&&side.Completed==completed);
+}
+var quests=Duel();
+quests.player.quests.AddRange(new[]{0,1}); // First Blood, then Trial by Fire.
+quests.bot.quests.AddRange(new[]{5,3}); // Even Exchange, then Tide Mastery.
+quests.Resolve(hit,miss);
+quests.Resolve(hit,hit);
+quests.Resolve(hit,new Move{colour=1,abandon=true});
+quests.Resolve(hit,miss);
+CheckQuestRecord(quests.history[0].player,0,0,0,1,true,false);
+CheckQuestRecord(quests.history[0].bot,5,0,5,0,false,false);
+CheckQuestRecord(quests.history[1].player,0,1,0,1,false,false);
+CheckQuestRecord(quests.history[1].bot,5,0,5,1,true,false);
+// Reveal handles abandonment before the clash snapshot. The new quest
+// starts at step zero and earns nothing from the abandoned turn.
+CheckQuestRecord(quests.history[2].bot,3,0,3,0,false,false);
+Test(quests.history[2].events.Contains("Pip abandoned a quest"));
+CheckQuestRecord(quests.history[3].player,0,1,1,0,true,true);
+// Deep Study's last task destroys a spell without increasing power.
+var study=Duel();
+study.player.quests.Add(2);
+study.player.step=2;
+for(int i=0;i<5;i++)
+ study.player.books[0].Add(new Spell{card=lib.cards[0],colour=0});
+study.Resolve(hit,Prepare(study.bot,"Kindling"));
+CheckQuestRecord(study.history.Single().player,2,2,-1,0,true,true);
+Test(study.player.power==10&&study.bot.Top(1)==null);
+CheckQuestRecord(study.history.Single().bot,-1,0,-1,0,false,false);
+Console.WriteLine("Quest history tracks task progress, completion, abandonment and non-power rewards.");
 p.Gain(25);Test(p.shield==20);
 g.Resolve(miss,hit);Test(p.hp==80&&p.shield==10);
-Test(p.absorbed==10&&p.lost==0&&g.events.Contains("You blocked 10 with shield"));
+Test(p.absorbed==10&&p.lost==0&&g.events.Single().EndsWith("You blocked 10 with shield"));
 g.Resolve(hit,hit);Test(p.shield==9&&g.bot.hp==79);
 Test(g.result==0&&p.absorbed==11&&g.bot.lost==1&&g.events.Count(e=>e.StartsWith("Tie"))==2);
 var grow=new Spell{card=lib.cards[3]};
 p.hand.Add(grow);hit.prepare=hit.cast=grow;
 g.Resolve(hit,miss);Test(g.bot.hp==69&&grow.growth==2);
 hit.prepare=null;g.Resolve(hit,miss);Test(g.bot.hp==57);
+Test(p.books[0]==tomes[0]&&tomes[0].Top==grow&&p.Top(0)==grow&&tomes[3].Top==null);
+Test(g.history[2].player.value==0&&g.history[2].player.attack==10);
+Test(g.history[3].player.value==2&&g.history[3].player.attack==12);
+Test(g.history[3].player.learned==null&&g.history[3].player.into==-1);
 p.quests.AddRange(new[]{0,1});
 g.Resolve(hit,miss);Test(p.power==20&&p.Quest==1&&p.step==0);
+Test(g.history.Last().player.powerBefore==10&&g.history.Last().player.powerAfter==20);
+CheckQuestRecord(g.history.Last().player,0,0,1,0,true,true);
 p.hp=g.bot.hp=1;p.shield=0;g.Resolve(hit,new Move{colour=0});Test(g.Over&&p.hp==g.bot.hp);
 
 // A loss shield is awarded after damage and cannot absorb that same hit.
@@ -46,8 +86,35 @@ clash.player.Gain(6);
 clash.Resolve(Prepare(clash.player,"Stoneskin"),Prepare(clash.bot,"Fireball"));
 Test(clash.player.hp==71&&clash.player.absorbed==6&&clash.player.shield==2);
 Test(clash.events.Any(e=>e.Contains("You lost 9 HP")));
+var first=clash.history.Single();
+Test(first.turn==1&&first.result==-1&&first.events.SequenceEqual(clash.events));
+Test(first.player.hpBefore==80&&first.player.hpAfter==71&&first.player.lost==9);
+Test(first.player.shieldBefore==6&&first.player.blocked==6&&first.player.shieldAfter==2);
+Test(first.player.learned.name=="Stoneskin"&&first.player.into==1&&first.player.cast.name=="Stoneskin");
+Test(first.bot.cast.name=="Fireball"&&first.bot.value==5&&first.bot.attack==15);
 clash.Resolve(Prepare(clash.player,"Ember Bite"),Prepare(clash.bot,"Ember Bite"));
 Test(clash.result==0&&clash.player.hp==69&&clash.player.shield==0&&clash.bot.hp==76);
+Test(clash.history.Count==2&&clash.history[0].events.Any(e=>e.Contains("You lost 9 HP")));
+var tied=clash.history[1];
+Test(tied.turn==2&&tied.result==0&&tied.player.blocked==2&&tied.player.lost==2&&tied.bot.lost==4);
+Test(tied.events.SequenceEqual(clash.events));
+
+// Healing is separate from incoming damage, even if the heal hits the HP cap.
+var healing=Duel();
+healing.player.Gain(8);
+var rain=Prepare(healing.player,"Soothing Rain");
+healing.Resolve(rain,miss);
+var healed=healing.history.Single();
+Test(healed.player.lost==2&&healed.player.healed==2&&healed.player.blocked==8);
+Test(healed.player.hpAfter==80&&healed.bot.cast==null&&healed.bot.attack==10);
+Test(healed.events.Contains("You healed 2 HP")&&!healed.events.Any(e=>e.Contains("healed 3")));
+var cross=Prepare(healing.player,"Fireball");
+cross.colour=2;cross.cast=rain.cast;
+healing.Resolve(cross,miss);
+var second=healing.history.Last().player;
+Test(second.learned.name=="Fireball"&&second.into==0&&second.cast.name=="Soothing Rain"&&second.colour==2);
+Test(second.lost==10&&second.healed==3&&second.hpAfter==73);
+Test(healing.events.Contains("You healed 3 HP"));
 
 // Resolve both profiles, a single-turn debuff and expiry.
 var blue=new Move{colour=2};
@@ -62,6 +129,8 @@ Test(clash.Value(clash.player,red.cast)==0);
 red.prepare=null;
 clash.Resolve(red,miss);
 Test(clash.bot.hp==54&&clash.Value(clash.player,red.cast)==3);
+Test(clash.history[0].player.value==4&&clash.history[2].player.value==0);
+Test(clash.history[2].player.attack==10&&clash.history[2].bot.lost==12);
 clash.Resolve(red,miss);
 Test(clash.bot.hp==39);
 
@@ -74,15 +143,51 @@ clash.Resolve(rising,Prepare(clash.bot,"Gale"));
 Test(clash.player.hand.Contains(rising.cast)&&rising.cast.growth==0&&rising.cast.colour==-1);
 var kindling=Prepare(clash.player,"Kindling");
 clash.Resolve(kindling,blue);
+Test(clash.events.Count==1&&!clash.events.Any(e=>e.Contains("Aura")));
 clash.Resolve(Prepare(clash.player,"Stoneskin"),blue);
 var fire=Prepare(clash.player,"Fireball");
 int initial=clash.bot.hp;
 clash.Resolve(fire,miss);
 Test(clash.bot.hp==initial-15);
+Test(!clash.events.Any(e=>e.Contains("Aura")));
 kindling.prepare=null;fire.prepare=null;
 clash.Resolve(kindling,hit);
 clash.Resolve(fire,miss);
 Test(clash.bot.hp==initial-32);
+Test(clash.history.Last().player.attack==17);
+Test(clash.events.Count(e=>e.Contains("Aura added 2 attack"))==1);
+
+// Conditional bonuses, capped shield, absent targets and empty decks should
+// describe only changes that actually took place.
+var log=Duel();
+var lastStand=Prepare(log.player,"Last Stand");
+log.Resolve(lastStand,blue);
+Test(log.events.Count==1);
+lastStand.prepare=null;
+log.player.hp=10;
+log.Resolve(lastStand,blue);
+Test(log.events.Contains("Last Stand gained 20 potency"));
+log.player.Gain(19);
+log.Resolve(Prepare(log.player,"Flame Ward"),miss);
+Test(log.events.Contains("You gained 1 shield"));
+log=Duel();
+log.Resolve(Prepare(log.player,"Frostbind"),hit);
+Test(log.events.Count==1);
+log.Resolve(Prepare(log.player,"Silence Rune"),hit);
+Test(log.events.Count==1);
+log.player.deck.Clear();
+log.Resolve(Prepare(log.player,"Tidecaller"),hit);
+Test(log.events.Count==1);
+log.Resolve(Prepare(log.player,"Ember Bite"),miss);
+Test(log.events.Count==2&&log.events.Last().Contains("bonus"));
+log=Duel();
+var scout=Prepare(log.player,"Scout's Omen");
+log.Resolve(scout,blue);
+Test(log.events.Count(e=>e.Contains("buried"))==1);
+scout.prepare=null;
+log.Resolve(scout,blue);
+Test(!log.events.Any(e=>e.Contains("buried")));
+Console.WriteLine("Turn history preserves attacks, learning, growth, shields, healing, effects and events.");
 
 clash=Duel();
 var sealedSpell=Prepare(clash.player,"Fireball");
@@ -101,6 +206,11 @@ for(int i=1;i<=1000;i++){
  foreach(var side in new[]{m.player,m.bot})m.Open(side,i%3,side.hand.Take(i%4));
  while(!m.Over){
   m.Resolve(m.Think(m.player,m.bot),m.Think(m.bot,m.player));
+  var entry=m.history.Last();
+  Test(entry.turn==m.history.Count&&entry.result==m.result);
+  Test(entry.player.hpAfter==m.player.hp&&entry.bot.hpAfter==m.bot.hp);
+  Test(entry.player.hpBefore-entry.player.lost+entry.player.healed==entry.player.hpAfter);
+  Test(entry.bot.hpBefore-entry.bot.lost+entry.bot.healed==entry.bot.hpAfter);
   Test(m.turn<500);
   foreach(var side in new[]{m.player,m.bot}){
    Test(side.All.Concat(side.deck).Concat(side.hand).Distinct().Count()<=13);
@@ -114,6 +224,7 @@ Console.WriteLine($"1000 duels finished. Longest {max} turns. Player wins {wins}
 var screen=new TestScreen();
 screen.Run();
 new TestScreen().CheckBookmarks();
+new TestScreen().CheckSleeves();
 
 class TestScreen:GameScreen {
  const int TomeY=530+PlayerDrop, HandY=710+PlayerDrop, CastY=790+PlayerDrop;
@@ -140,12 +251,18 @@ class TestScreen:GameScreen {
  readonly System.Collections.Generic.List<(int effect,string[] lines)> pageRules=new();
  readonly System.Collections.Generic.List<string> cardTitles=new();
  readonly System.Collections.Generic.List<(int slot,float cx,float cy,float width,float reveal,float facing,float extension,bool abandoning)> scrolls=new();
- readonly System.Collections.Generic.List<(float x,float y,float size,float angle,float tilt,bool rival)> leaves=new();
+ readonly System.Collections.Generic.List<(float x,float y,float size,float angle,float tilt,bool rival,int printed)> leaves=new();
+ readonly System.Collections.Generic.List<(int colour,bool rival)> magic=new();
+ protected override void OpeningMagic(int colour,float x,float y,float size,float progress,float spread,float angle){
+  if(size<=0||!float.IsFinite(size)||!float.IsFinite(x)||!float.IsFinite(y))
+   throw new Exception("Invalid tome opening effect");
+  magic.Add((colour,rivalBook));
+ }
  protected override void TomeLeaf(float x,float y,float size,float angle,float tilt){
   if(!float.IsFinite(x)||!float.IsFinite(y)||!float.IsFinite(angle)||
      !float.IsFinite(size)||size<=0||!float.IsFinite(tilt)||Math.Abs(tilt)>1)
    throw new Exception("Invalid tome leaf geometry");
-  leaves.Add((x,y,size,angle,tilt,rivalBook));
+  leaves.Add((x,y,size,angle,tilt,rivalBook,infusions.Count));
  }
  readonly System.Collections.Generic.List<(bool hero,int colour,float charge,float hurt)> wizards=new();
  readonly System.Collections.Generic.List<(float x,float y,float endX,float endY,int colour,float intensity)> beams=new();
@@ -173,13 +290,17 @@ class TestScreen:GameScreen {
   base.ScrollPaper(slot,cx,cy,width,reveal,facing,quest,step,abandoning,extension);
  }
  readonly System.Collections.Generic.List<(string asset,float w,bool rival)> pictures=new();
+ readonly System.Collections.Generic.List<PageFinish> stacks=new();
+ protected override void PageStack(PageFinish finish,float x,float y,float w,float h)=>stacks.Add(finish);
  static readonly JsonSerializerOptions Json=new(){IncludeFields=true};
  string saved;
  protected override void Save(Library data){saved=JsonSerializer.Serialize(data,Json);}
  void Reload(){lib=JsonSerializer.Deserialize<Library>(saved,Json);}
  protected override void Rename(string value,Action<string> apply)=>apply("Moonlight");
  protected override void Sound(int note){}
+ float timerWidth;
  protected override void Box(float x,float y,float w,float h,string c,float radius){
+  if(y==753+PlayerDrop&&h==5&&c=="D5902D")timerWidth=w;
   if(c=="95100919"||((TestScreenName is "field" or "book")&&w>=400&&h>=CanvasHeight))
    throw new Exception("Full-screen tint obscured the tome backdrop");
  }
@@ -192,8 +313,14 @@ class TestScreen:GameScreen {
  }
  protected override void PrintedPage(Card card,int effect,string[] rules,float x,float y,float w,float h){
   if(string.IsNullOrWhiteSpace(card.name)||string.IsNullOrEmpty(card.art))throw new Exception("Invalid spell page");
-  if(rules.Length!=3||rules.Any(string.IsNullOrWhiteSpace)||!rules.SequenceEqual(TestRuleLines(effect)))
+  if(rules.Length!=3||rules.Any(string.IsNullOrWhiteSpace)||effect!=-2&&!rules.SequenceEqual(TestRuleLines(effect)))
    throw new Exception($"Wrong printed rules for {card.name}, effect {effect}");
+  if(effect==-2){
+   var side=x<200?TestHistory.Last().player:TestHistory.Last().bot;
+   if(side.cast!=null||card.name!="Pure Power"||card.potency!=side.powerBefore||
+      card.art!=Card.Colours[side.colour].ToLowerInvariant()+"-orb"||card.BookmarkMask!=(1<<side.colour))
+    throw new Exception("Power page had the wrong element, art or starting power");
+  }
   int index=pageRules.Count;
   ForBadges(card,(bx,by,bw,bh,tone,value)=>{
    if(!(bx>=0&&by>=0&&bw>0&&bh>0&&bx+bw<=1&&by+bh<=.5f))
@@ -219,11 +346,12 @@ class TestScreen:GameScreen {
   base.PileNumber(x,y,count,alpha);
  }
  void Press(float x,float y,float elapsed=2){
+  timerWidth=0;
   bookFocus=0;
   litSockets.Clear();
   badges.Clear();ribbons.Clear();infusions.Clear();
-  leaves.Clear();
-  wizards.Clear();beams.Clear();
+  leaves.Clear();magic.Clear();
+  wizards.Clear();beams.Clear();stacks.Clear();
   labels.Clear();pages.Clear();counters.Clear();pageRules.Clear();pictures.Clear();cardTitles.Clear();scrolls.Clear();engravings.Clear();
   Frame(x,y,clock+=elapsed);
   if(rivalBook)throw new Exception("Rival tome rendering leaked beyond the frame");
@@ -285,7 +413,10 @@ class TestScreen:GameScreen {
      Point(x,y,elapsed);
      if(bookFocus<=0)throw new Exception($"Missing tome focus during {phase}");
      if(leaves.Any(l=>l.rival==mine))throw new Exception("Wrong side for green leaf effect");
+     if(magic.Any(m=>m.colour!=c||m.rival==mine)||c==1&&magic.Count!=0)
+      throw new Exception("Unexpected opening magic on "+Card.Colours[c]);
      if(c!=1){
+      if(magic.Count==0)throw new Exception($"Missing {Card.Colours[c]} opening magic during {phase}");
       if(leaves.Count!=0)throw new Exception($"Unexpected leaves on {Card.Colours[c]} tome during {phase}");
       return;
      }
@@ -406,9 +537,10 @@ class TestScreen:GameScreen {
  }
  void CheckQuestControls(){
   foreach(int slot in new[]{0,1}){
-   int x=slot==0?313:86,y=slot==0?372+HeroDrop:174;
+   int x=slot==0?313:86,y=slot==0?372+PlayerDrop:174;
    Point(-1,-1,1);
    var idle=scrolls.Single(s=>s.slot==slot);
+   if(Math.Abs(idle.cy-y)>.5f)throw new Exception("Quest scroll is not centred on its expected tap target");
    if(idle.extension!=0||idle.reveal!=0||Math.Sign(idle.facing)!=(slot==0?1:-1))
     throw new Exception("Resting quest should face its own wizard");
    Point(x,y,.01f);
@@ -429,13 +561,18 @@ class TestScreen:GameScreen {
   // to a card. Reopening a quest should still have just one action.
   void OpenQuest(bool own){
    int slot=own?0:1;
-   Press(own?313:86,own?372+HeroDrop:174,.05f);
+   Press(own?313:86,own?372+PlayerDrop:174,.05f);
    var compact=scrolls.Single(s=>s.slot==slot);
+   float expectedY=340+(TestQuest(slot).step-(QuestBook.MaxSteps-1)*.5f)*76;
    bool extending=false,moving=false;
    var previous=compact;
    for(int i=0;i<14;i++){
     Press(-1,-1,.05f);
     var roll=scrolls.Single(s=>s.slot==slot);
+    if(i<5&&roll.extension!=0)
+     throw new Exception("Additional quest rows appeared before the scroll arrived");
+    if(i>=5&&(Math.Abs(roll.cy-expectedY)>.1f||Math.Abs(roll.cx-200)>.01f||Math.Abs(roll.width-300)>.01f))
+     throw new Exception("The active objective moved while the other rows unrolled");
     if(roll.width<previous.width||Math.Abs(roll.cx-200)>Math.Abs(previous.cx-200)+.01f||
        roll.extension<previous.extension)
      throw new Exception("Quest reversed direction while opening");
@@ -451,7 +588,6 @@ class TestScreen:GameScreen {
     throw new Exception("Quest did not enlarge and unroll facing the camera");
    // Adjacent objectives are 76 units apart at full width. Centre the full
    // sheet even as the active objective moves down from row one to row three.
-   float expectedY=340+(TestQuest(slot).step-(Match.Goals.GetLength(1)-1)*.5f)*76;
    if(Math.Abs(expanded.cx-200)>.01f||Math.Abs(expanded.width-300)>.01f||Math.Abs(expanded.cy-expectedY)>.1f)
     throw new Exception($"Expected 300-wide quest centred on (200,340), current objective at {expectedY}, got {expanded}");
    if(labels.Any(l=>l.text.Contains("Concede",StringComparison.OrdinalIgnoreCase)))
@@ -492,8 +628,8 @@ class TestScreen:GameScreen {
   Press(200,598);
   Press(263,625);
   ExpectField(true);
-  Press(313,372+HeroDrop);
-  Press(200,598,.45f);
+  Press(313,372+PlayerDrop);
+  Press(200,598,.72f);
   ExpectField(false);
   Console.WriteLine("Compact quest inspection, dismissal and abandon controls passed.");
  }
@@ -518,19 +654,44 @@ class TestScreen:GameScreen {
  }
  void CheckLog(){
   bool Has(string label)=>labels.Any(l=>l.text==label);
+  void CheckPage(int start){
+   var records=TestHistory.Reverse().Skip(start).Take(3).ToList();
+   var turns=labels.Where(l=>l.text.StartsWith("Turn ")).OrderBy(l=>l.y).Select(l=>l.text);
+   var outcomes=labels.Where(l=>l.text is "Won" or "Lost" or "Tie").OrderBy(l=>l.y).Select(l=>l.text);
+   if(TestScreenName!="journal"||!Has("Battle log")||
+      !turns.SequenceEqual(records.Select(r=>"Turn "+r.turn))||
+      !outcomes.SequenceEqual(records.Select(r=>r.result>0?"Won":r.result<0?"Lost":"Tie")))
+    throw new Exception("Incorrect battle log order or outcomes at offset "+start);
+  }
+  void Read(int x,int y){
+   Press(x,y,.1f);
+   Press(-1,-1,.35f);
+  }
   Press(-1,-1,.4f);
   if(!Has("Log")||!Has("You")||!Has("Pip"))throw new Exception("Missing spell recap");
   Press(200,710,.1f);
   Press(-1,-1,4);
-  if(!Has("Close")||Has("Log")||!Has(TestEvents[0]))throw new Exception("Log did not open");
-  for(int i=5;i<TestEvents.Count;i+=5){
-   Press(310,658);
-   Press(-1,-1);
-   if(!Has(TestEvents[i]))throw new Exception("Log did not page forward");
+  CheckPage(0);
+  int offset=0;
+  if(TestHistory.Count>3){
+   Read(300,760);
+   offset=3;
+   CheckPage(offset);
   }
-  Press(200,710);
+  var record=TestHistory[TestHistory.Count-1-offset];
+  Read(200,188);
+  if(TestScreenName!="journal"||!Has("Turn "+record.turn)||!Has(record.events[0]))
+   throw new Exception("Battle log did not show the correct turn breakdown");
+  Read(61,48);
+  CheckPage(offset);
+  if(offset>0){
+   Read(100,760);
+   CheckPage(0);
+  }
+  Press(61,48,.1f);
   Press(-1,-1,2.35f);
-  if(!Has("Log")||Has("Close")||!Has("You")||!Has("Pip"))throw new Exception("Recap did not return");
+  if(TestScreenName!="result"||!Has("Log")||!Has("You")||!Has("Pip"))
+   throw new Exception("Recap timer did not restart on leaving the battle log");
  }
  void CheckRecapTiming(){
   foreach(bool skip in new[]{false,true}){
@@ -551,6 +712,89 @@ class TestScreen:GameScreen {
     throw new Exception("Recap failed to return to a fresh field");
   }
   Console.WriteLine("Recap tap guard, skip, and timed advance passed.");
+ }
+ void CheckSkip(){
+  void StartAttack(bool final,int opponent=1){
+   SetUpCastChoice();
+   SetEnemyPower(opponent);
+   if(final)SetLethalHealth();
+   Press(80,TomeY);
+   Press(200,610,.45f);
+   Press(200,CastY);
+   if(TestScreenName!="clash"||TestHistory.Count!=1)throw new Exception("Cast was not committed once");
+  }
+  void Repeat(){
+   foreach(int x in new[]{132,200,268})foreach(int y in new[]{762+PlayerDrop,CastY,814+PlayerDrop})
+    Press(x,y,.07f);
+  }
+  foreach(float age in new[]{.01f,1.1f,2.21f,2.4f}){
+   StartAttack(false);
+   if(age>2.3f)Press(-1,-1,2.25f);
+   Press(200,CastY,age>2.3f?.04f:age);
+   Repeat();
+   if(TestScreenName!="field"||TestTurn!=2||TestHistory.Count!=1||TestDamage!=10||
+      TestPreparedIndex!=-1||ReadyToCast)
+    throw new Exception("Repeated Skip taps replayed the hit or selected an action");
+  }
+  StartAttack(false);
+  float last=105;
+  foreach(float dt in new[]{.05f,1.2f,.96f,.1f,1f,1.2f}){
+   Press(-1,-1,dt);
+   if(!labels.Any(l=>l.text=="Skip"&&Math.Abs(l.cx-200)<1&&Math.Abs(l.y+26-CastY)<4)||
+      timerWidth<=0||timerWidth>=last)throw new Exception("Skip moved or the countdown failed to decrease");
+   last=timerWidth;
+  }
+  foreach(var (enemy,outcome) in new[]{(1,"Victory"),(2,"Defeat"),(0,"Draw")}){
+   StartAttack(true,enemy);
+   Press(200,CastY,.02f);
+   Repeat();
+   if(!Finished||TestHistory.Count!=1||!labels.Any(l=>l.text==outcome)||labels.Any(l=>l.text=="Skip"))
+    throw new Exception("Skip bypassed the final "+outcome+" screen");
+   Press(118,763);
+   if(TestScreenName!="home")throw new Exception("Final Home action unavailable");
+  }
+  Console.WriteLine("Fixed Skip, countdown, repeated taps and final outcome protection passed.");
+ }
+ public void CheckSleeves(){
+  lib=JsonSerializer.Deserialize<Library>("{}",Json);
+  void CheckDeck(PageFinish expected){
+   var match=new Match(lib,28);
+   var mine=match.player.hand.Concat(match.player.deck).ToArray();
+   var other=match.bot.hand.Concat(match.bot.deck).ToArray();
+   if(lib.finish!=expected||mine.Length!=13||mine.Any(s=>s.finish!=expected)||
+      other.Length!=13||other.Any(s=>s.finish!=PageFinish.Plain))
+    throw new Exception("Unexpected sleeve ownership or persistence");
+  }
+  void TapAt(int x,int y){Press(x,y);Press(-1,-1,.35f);}
+  void Picker(PageFinish current){
+   TapAt(357,34);
+   if(!stacks.SequenceEqual(new[]{PageFinish.Plain,PageFinish.Sun,PageFinish.Moon})||
+      !labels.Any(l=>l.text==current+" selected"))throw new Exception("Incorrect sleeve preview");
+  }
+  CheckDeck(PageFinish.Plain);
+  TapAt(89,640);
+  TapAt(86,145); // Remove a card before opening the picker.
+  Picker(PageFinish.Plain);
+  TapAt(200,350);
+  if(stacks.Single()!=PageFinish.Sun||labels.Any(l=>l.text=="Save deck"))
+   throw new Exception("Sleeve selection reset the draft deck");
+  Picker(PageFinish.Sun);
+  TapAt(43,36); // Picker Back keeps the current draft.
+  if(stacks.Single()!=PageFinish.Sun)throw new Exception("Picker Back changed draft sleeve");
+  TapAt(43,36); // Deck Back discards all pending changes.
+  if(saved!=null)throw new Exception("Sleeve persisted without Save deck");
+  CheckDeck(PageFinish.Plain);
+  foreach(var choice in new[]{PageFinish.Moon,PageFinish.Sun,PageFinish.Plain}){
+   TapAt(89,640);
+   var prior=lib.finish;
+   Picker(prior);
+   TapAt(76+124*(int)choice,choice==PageFinish.Moon?463:350);
+   if(stacks.Single()!=choice||lib.finish!=prior)throw new Exception("Wrong draft sleeve");
+   TapAt(200,754);
+   Reload();
+   CheckDeck(choice);
+  }
+  Console.WriteLine("Sleeve previews, draft cancellation, save, reload and player-only finishes passed.");
  }
  public void CheckBookmarks(){
   var legacy=new Library();
@@ -756,6 +1000,8 @@ class TestScreen:GameScreen {
    }
    if(wizards.Any(w=>w.charge<=0))throw new Exception("No visible charge before release");
    At(.81f);
+   if(!cardTitles.SequenceEqual(new[]{"Fireball","Hidden rival"})||pages[0].w!=pages[1].w)
+    throw new Exception("Both spells should appear at the same size on release");
    if(beams.Count!=2||!beams.Any(b=>b.colour==0&&b.x==137&&b.y==333+HeroDrop)||
       !beams.Any(b=>b.colour==opponent&&b.x==245&&b.y==251))
     throw new Exception("Beams did not launch from both wand tips");
@@ -785,11 +1031,20 @@ class TestScreen:GameScreen {
     if((w.hurt>0)!=struck)throw new Exception("Incorrect wizard impact reaction");
    }
    At(1.99f);
+   if(Math.Sign(pages[0].w-pages[1].w)!=TestHistory.Last().result)
+    throw new Exception("Only the winner should grow after impact");
    if(labels.Count(l=>l.text==(opponent==0?"79 / 80":"65 / 80"))!=(opponent==0?2:1))
     throw new Exception("Wrong visible health after impact");
    At(2.19f);
    At(2.21f);
    if(TestScreenName!="result")throw new Exception("Missing result after reveal");
+   At(2.24f);
+   if(pages.Count!=2||pages[0].x+pages[0].w>=200||pages[0].y+pages[0].h>299||
+      pages[1].x<=200||pages[1].y<340)
+    throw new Exception("Recap pages encroached on wizard or health space");
+   var losses=labels.Where(l=>l.text.EndsWith(" HP")).ToList();
+   if(losses.Count!=(opponent==0?2:1)||losses.Any(l=>l.cx<200?l.y<500:l.y<284||l.y+30>pages[1].y))
+    throw new Exception("Damage labels should sit below the affected wizard");
   }
   Console.WriteLine("Neutral charge, beam release, standoff, impact and result timing passed.");
  }
@@ -802,6 +1057,8 @@ class TestScreen:GameScreen {
    Press(200,610,.45f); // Red against green, both power-only.
    Press(200,CastY);
    Press(-1,-1,1.10f); // Same contact frame, before the winning push.
+   if(pageRules.Count!=2||pageRules.Any(p=>p.effect!=-2)||!badges.Select(b=>b.value).SequenceEqual(new[]{10,rivalPower}))
+    throw new Exception("Power-only clash must show both elemental pages and power badges");
    var red=beams.Single(b=>b.colour==0);
    var green=beams.Single(b=>b.colour==1);
    float ratio=green.intensity/red.intensity;
@@ -845,6 +1102,7 @@ class TestScreen:GameScreen {
     throw new Exception("Frostfire did not gradually infuse at a matching tome");
    Point(x,TomeY,.16f);
    VerifyBolt(c==2);
+   if(leaves.Count!=0)throw new Exception("Leaves on a fire, water or invalid Frostfire target");
    foreach(var effect in infusions){
     if(effect.art==bolt.art&&c!=1){
      if(effect.element!=c||effect.strength<.99f)throw new Exception("Missing full-strength infusion");
@@ -857,6 +1115,30 @@ class TestScreen:GameScreen {
   if(TestMove.into!=2||ReadyToCast||infusions.Any(v=>v.element!=-1&&v.strength>0))
    throw new Exception("Frostfire release retained an infusion or triggered an attack");
   Console.WriteLine("Frostfire +3 red and +4 blue badges, profile text and targeted infusion passed.");
+ }
+ void CheckEarthDrag(){
+  SetUpCastChoice();
+  Point(-1,-1,.5f);
+  Grab(245,HandY); // Stoneskin, the third card in this hand.
+  DragTo(200,TomeY);
+  for(int i=0;i<15;i++)Point(200,TomeY,.05f);
+  int index=infusions.FindIndex(p=>p.art=="stomp"&&p.element==1&&p.strength>=.99f);
+  if(index<0)throw new Exception("Earth page did not fully infuse");
+  // A leaf painted just before PrintedPage observes one fewer page than
+  // a leaf painted just after. Exclude leaves from the resting tomes.
+  var face=pages[index];
+  var attached=leaves.Where(l=>!l.rival&&l.size>1&&l.x>=face.x-l.size&&l.x<=face.x+face.w+l.size&&
+                         l.y>=face.y-l.size&&l.y<=face.y+face.h+l.size);
+  if(!attached.Any(l=>l.printed==index)||!attached.Any(l=>l.printed==index+1))
+   throw new Exception("Expected leaves behind and in front of the dragged earth page");
+  DragTo(80,TomeY);
+  Point(80,TomeY,.05f);
+  if(leaves.Count!=0)throw new Exception("Earth leaves remained over an invalid target");
+  if(!Drop(80,TomeY))throw new Exception("Earth drag was lost");
+  Point(-1,-1,.05f);
+  if(leaves.Count!=0||TestPreparedIndex!=-1)throw new Exception("Invalid earth drop left a leaf or queued page");
+  Point(-1,-1,.3f);
+  Console.WriteLine("Earth drag leaves behind and in front of the page, invalid drop cleanup passed.");
  }
  void CheckDrag(){
   void Drag(float x,float y,float endX,float endY,bool consumed){
@@ -929,6 +1211,10 @@ class TestScreen:GameScreen {
     throw new Exception("Menu or guide changed pending choices");
   }
   TapExpect(355,43,"Resume");
+  TapExpect(200,565,"No clashes yet");
+  if(TestScreenName!="journal"||TestHistory.Count!=0)throw new Exception("Expected a fresh journal");
+  TapExpect(61,48,"Resume");
+  Unchanged();
   TapExpect(200,445,"Unmute");
   TapExpect(200,445,"Mute");
   TapExpect(200,502,"Concede?");
@@ -987,14 +1273,19 @@ class TestScreen:GameScreen {
    CheckEngravings(i==0);
    Press(320,TomeY);Press(200,610,.4f);Press(200,CastY);Press(-1,-1);Press(-1,-1);
    CheckLog();
-   if(!Finished)Press(201,777,.01f);
+   if(!Finished){
+    if(i==0)Press(-1,-1,.1f); // Back restored a full 2.4 seconds, now elapsed.
+    else Press(201,777,.01f);
+    if(TestScreenName!="field")throw new Exception("Recap did not resume after closing the battle log");
+   }
   }
   if(!Finished)throw new Exception("Duel");
   Press(11,180,4);
   if(TestScreenName!="result"||!labels.Any(l=>l.text=="Rematch"))
    throw new Exception("Final result advanced automatically or on a background tap");
-  Press(280,790);
+  Press(280,763);
   Press(154,756);
+  if(TestHistory.Count!=0)throw new Exception("Rematch retained battle log entries");
   CheckEngravings(true);
   PopulateTestTomes();
   CheckEngravings();
@@ -1004,10 +1295,12 @@ class TestScreen:GameScreen {
   Console.WriteLine("Create, deck swap, and duel via screen controls passed.");
   CheckDeliberateCast();
   CheckRecapTiming();
+  CheckSkip();
   CheckReveal();
   CheckBeamStrength();
   CheckDrag();
   CheckFrostfire();
+  CheckEarthDrag();
   CheckMenu();
   CheckLargeHands();
  }
@@ -1034,6 +1327,7 @@ namespace Tome {
    SetEnemyPower(1);
   }
   protected void SetEnemyPower(int colour)=>enemy=new Move{colour=colour};
+  protected void SetLethalHealth()=>me.hp=pip.hp=1;
   protected void SetRivalPowerStat(int amount)=>pip.power=amount;
   protected void QueueOpponentSpell(int colour){
    var spell=new Spell{card=new Card("Hidden rival","hex",colour,5)};
@@ -1079,6 +1373,6 @@ namespace Tome {
     book.Add(new Spell{colour=c,card=new Card(title,"hex",c,(c-1)*(side==me?3:4))});
    }
   }
-  protected System.Collections.Generic.IReadOnlyList<string> TestEvents=>game.events;
+  protected System.Collections.Generic.IReadOnlyList<ClashRecord> TestHistory=>game.history;
  }
 }

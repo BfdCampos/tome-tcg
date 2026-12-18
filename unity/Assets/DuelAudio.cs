@@ -11,6 +11,7 @@ public sealed class DuelAudio {
     readonly AudioClip[] surges = new AudioClip[3];
     readonly AudioClip[] endings = new AudioClip[3];
     readonly AudioClip shield;
+    readonly AudioClip objective,questComplete;
 
     public DuelAudio(AudioSource source) {
         this.source = source;
@@ -28,6 +29,8 @@ public sealed class DuelAudio {
         glass.Tone(Hit + .04f, .55f, 1760, 1760, .024f, .006f);
         glass.Air(Hit, .11f, .025f);
         shield = glass.Render("Crystal shield", .15f);
+        objective = Reward(false);
+        questComplete = Reward(true);
     }
 
     public void Play(int outcome, int colour, bool block) {
@@ -35,6 +38,31 @@ public sealed class DuelAudio {
         source.PlayOneShot(surges[Mathf.Clamp(colour, 0, 2)]);
         source.PlayOneShot(endings[Math.Sign(outcome) + 1]);
         if (block) source.PlayOneShot(shield);
+    }
+
+    public void Quest(bool complete) {
+        source.PlayOneShot(complete ? questComplete : objective);
+    }
+
+    static AudioClip Reward(bool complete) {
+        // A rising fourth on two tiny bells. Finish the quest with a bigger
+        // answering chord, followed by one high, soft echo.
+        var cue = new Layer(complete ? .98f : .49f);
+        cue.Bell(0, 880, .092f, .23f);
+        cue.Tone(.012f, .11f, 880, 1174.66f, .023f, .056f);
+        cue.Bell(.105f, 1174.66f, .103f, .37f);
+        cue.Tone(.109f, .34f, 587.33f, 587.33f, .046f, .024f);
+        if (!complete) return cue.Render("Objective twinkle", .17f);
+
+        cue.Bell(.187f, 1479.98f, .074f, .31f);
+        cue.Air(.215f, .17f, .029f);
+        cue.Tone(.29f, .67f, 293.66f, 293.66f, .088f, .024f);
+        cue.Tone(.30f, .59f, 440, 440, .061f, .019f);
+        cue.Bell(.30f, 587.33f, .085f, .65f);
+        cue.Bell(.316f, 739.99f, .064f, .57f);
+        cue.Bell(.327f, 1760, .061f, .44f);
+        cue.Bell(.468f, 2349.32f, .026f, .42f);
+        return cue.Render("Quest fanfare", .245f);
     }
 
     static AudioClip Beam() {
@@ -93,8 +121,12 @@ public sealed class DuelAudio {
     }
 
     sealed class Layer {
-        readonly float[] samples = new float[Rate * 22 / 10];
+        readonly float[] samples;
         readonly System.Random random = new System.Random(297);
+
+        public Layer(float seconds = 2.2f) {
+            samples = new float[(int)(Rate * seconds)];
+        }
 
         // Rounded attack and a parabolic tail that reaches zero at note end.
         static float Envelope(float t, float attack) {

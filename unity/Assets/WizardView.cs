@@ -16,20 +16,23 @@ public static class WizardMaterials {
  }
 }
 
-// Each look owns its costume, hat and weapon together. No gameplay depends on the rig.
+// The seat controls framing and aim. Equipment comes from the loadout.
 public sealed class WizardView {
  readonly Camera camera;
  readonly WizardModel model;
- readonly WizardStaff staff;
+ public WizardLoadout Loadout { get; }
+ public IWizardWeapon Weapon { get; }
  readonly RenderTexture texture,inked;
  readonly Material ink=new Material(Resources.Load<Shader>("Design/Ink"));
- public WizardView(bool hero){
+ public WizardView(bool hero):this(hero,hero?WizardLoadout.Hero:WizardLoadout.Pip){}
+ public WizardView(bool hero,WizardLoadout loadout){
+  Loadout=loadout??throw new System.ArgumentNullException(nameof(loadout));
   int layer=hero?28:29;
   var root=new GameObject(hero?"Meadow mage":"Pip").transform;
   root.gameObject.layer=layer;
   root.localRotation=Quaternion.Euler(0,hero?216:27,0);
-  model=new WizardModel(root,hero);
-  staff=new WizardStaff(model.hand,hero);
+  model=new WizardModel(root,hero,loadout.Hat,loadout.Outfit);
+  Weapon=loadout.Weapon(model.hand,hero);
   camera=new GameObject("Portrait").AddComponent<Camera>();
   camera.enabled=false;
   camera.clearFlags=CameraClearFlags.SolidColor;
@@ -49,8 +52,8 @@ public sealed class WizardView {
   Rect r=new Rect(bounds.center.x-size/2,bounds.center.y-size/2,size,size);
   Vector3 focus=camera.ViewportToWorldPoint(new Vector3((200f-r.x)/size,(r.yMax-298f)/size,7));
   model.Aim(camera.transform,focus,charge,release);
-  staff.Pose(clock,charge,release,colour);
-  var v=camera.WorldToViewportPoint(staff.tip.position);
+  Weapon.Pose(clock,charge,release,colour);
+  var v=camera.WorldToViewportPoint(Weapon.CastOrigin.position);
   tx=r.x+size*v.x;ty=r.yMax-size*v.y;
   if(Event.current.type==EventType.Repaint){
    camera.Render();

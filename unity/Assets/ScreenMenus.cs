@@ -26,18 +26,16 @@ public abstract partial class GameScreen {
         Button(97,691,206,55,"How to play",()=>{back="home";Go("help");},false,17);
     }
 
+    protected virtual void QuestPreview(int questId){}
     void Opening(){
         Button(10,16,80,42,"Back",()=>Go("home"));
         T(88,10,284,56,"Choose a quest",27,Gold,true);
         for(int i=0;i<3;i++){
             int slot=i;
-            Button(12+126*i,81,124,54,Match.Titles[me.quests[i]],()=>quest=slot,quest==i,14);
+            Button(12+126*i,81,124,54,QuestBook.Get(me.quests[i]).title,()=>quest=slot,quest==i,14);
         }
         int q=me.quests[quest];
-        Picture("scroll",7,149,386,257);
-        T(54,194,292,39,Match.Titles[q],24,GuideInk,true);
-        for(int k=0;k<3;k++)
-            T(60,234+29*k,280,30,(k+1)+"   "+Match.Goal(q,k),16,Ink);
+        QuestPreview(q);
         T(0,416,400,40,"Opening hand",26,Gold,true);
         T(8,459,384,29,"Tap any pages you want to replace.",16,Paper);
         for(int i=0;i<3;i++){
@@ -79,6 +77,7 @@ public abstract partial class GameScreen {
         int width=step<=0?264:346;
         int x=200-width/2;
         int y=394-height/2+(int)(24*Math.Pow(1-Unit(age/.22f),3));
+        if(step==0)height+=57;
         Tap(x,y,width,height,null);
         Picture("shadow",x-50,y-32,width+100,height+90);
         Box(x,y,width,height,"976337",22);
@@ -99,6 +98,7 @@ public abstract partial class GameScreen {
             Button(108,y+123,184,51,"How to play",()=>GuideStep(1),false,17);
             Button(108,y+180,184,51,muted?"Unmute":"Mute",()=>muted=!muted,false,17);
             Button(108,y+237,184,51,"Concede",()=>GuideStep(-1),false,17);
+            Button(108,y+294,184,51,"Battle log",OpenJournal,false,17);
             return;
         }
         for(int i=1;i<=4;i++){

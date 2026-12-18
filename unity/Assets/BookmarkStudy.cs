@@ -22,6 +22,56 @@ public abstract partial class GameScreen {
         };
     }
 
+    Match priorMatch;
+    Move priorPlay,priorEnemy;
+    public void SeedJournal(){
+        if(priorMatch!=null)return;
+        var library=new Library();
+        library.deck[12]=17; // Include Soothing Rain in the player's deck.
+        var sample=new Match(library,31415);
+        var player=sample.player;
+        var bot=sample.bot;
+        sample.Open(player,0,System.Array.Empty<Spell>());
+        sample.Open(bot,0,System.Array.Empty<Spell>());
+
+        // Fix the draw order only. Each page comes from the seeded deck,
+        // and Resolve applies the same effects and rewards as in a live duel.
+        Move Learn(Mage side,string name,int colour){
+            var spell=side.hand.Find(s=>s.card.name==name);
+            if(spell==null){
+                int index=side.deck.FindIndex(s=>s.card.name==name);
+                spell=side.deck[index];
+                side.deck[index]=side.hand[0];
+                side.hand[0]=spell;
+            }
+            return new Move{prepare=spell,into=colour,cast=spell,colour=colour};
+        }
+        sample.Resolve(Learn(player,"Flame Ward",0),Learn(bot,"Stoneskin",1));
+        sample.Resolve(Learn(player,"Soothing Rain",2),Learn(bot,"Kindling",1));
+        sample.Resolve(Learn(player,"Ember Bite",0),Learn(bot,"Fireball",0));
+        sample.Resolve(new Move{colour=1},Learn(bot,"Flame Ward",0));
+        sample.Resolve(Learn(player,"Frostfire Bolt",2),new Move{colour=0});
+        sample.Resolve(Learn(player,"Fireball",0),Learn(bot,"Last Stand",1));
+
+        priorMatch=game;
+        priorPlay=play;
+        priorEnemy=enemy;
+        game=sample;
+        play=new Move();
+        enemy=sample.Think(bot,player);
+        ResetHand();
+    }
+
+    public void EndJournalSample(){
+        if(priorMatch==null)return;
+        game=priorMatch;
+        play=priorPlay;
+        enemy=priorEnemy;
+        priorMatch=null;
+        priorPlay=priorEnemy=null;
+        ResetHand();
+    }
+
     // Gallery only. Return the active match's original step for restoration.
     public int QuestSample(int step){
         if(step<0||step>=3)throw new System.ArgumentOutOfRangeException(nameof(step));

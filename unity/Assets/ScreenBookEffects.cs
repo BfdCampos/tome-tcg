@@ -7,32 +7,37 @@ public abstract partial class GameScreen {
     // Two pulses: the socket releases a ring of motes, then the front
     // cover sheds a trail along its turning edge. No game RNG is consumed.
     void UnbindMagic(int id,float age){
-        if(age<0||age>.78f)return;
+        if(age<0)return;
         int c=id%3;
         if(c==1){
-            UnfurlLeaves(id,age);
+            if(age<=.78f)UnfurlLeaves(id,age);
             return;
         }
+        bool fire=c==0;
+        if(age>(fire?1.12f:.86f))return;
         float progress=Unit(age/OpenTime);
-        float intensity=EaseBook(age/.08f)*EaseBook((.48f-age)/.16f);
+        float intensity=EaseBook(age/.08f)*EaseBook(fire?(.81f-age)/.36f:(.57f-age)/.22f);
         if(intensity>0){
             BookPose(id,progress,out float x,out float y,out float w,out float h,out float hinge);
             float edge=x+w*hinge;
             float top=y-h*.45f;
-            if(c==0){
-                for(int i=0;i<4;i++){
-                    float s=(i%2==0?1:.7f)*intensity;
-                    Kindle(edge-4+Wave(i+age*19)*6,top+h*i*.105f,s,age*18+i*3);
-                }
+            if(fire){
+                // As the turning edge reaches the left corner, carry its fire
+                // around the top of the binding instead of off the screen.
+                float turn=EaseBook((progress-.76f)/.24f);
+                float run=EaseBook((age-OpenTime)/.42f);
+                float foot=edge+turn*(56+58*run);
+                OpeningMagic(0,foot,top+9+h*.19f*(1-turn),intensity,age/.81f,turn,-8*(1-turn));
             }else{
-                Crest(edge,top+h*.10f,-1,intensity,progress);
-                Crest(edge,y+h*.40f,1,intensity*.71f,progress);
+                float lip=edge+EaseBook((progress-.78f)/.22f)*38;
+                OpeningMagic(2,lip,top+7,intensity,Unit(age/.58f),0,-12);
+                if(age>.065f)OpeningMagic(2,lip,y+h*.42f,.73f*intensity,Unit((age-.065f)/.54f),0,30);
             }
         }
         for(int i=0;i<30;i++){
             bool fromSlot=i<10;
             float birth=fromSlot?0:(.22f+(i-10)*.037f)*OpenTime;
-            float t=(age-birth)/(.27f+.04f*(i%5));
+            float t=(age-birth)/((.27f+.04f*(i%5))*(fire?1.36f:1.13f));
             if(t<=0||t>=1)continue;
             float phase=i*2.39996f;
             float dx=Wave(phase),dy=Wave(phase+1.571f);
@@ -49,15 +54,26 @@ public abstract partial class GameScreen {
             float travel=(2-t)*t*(fromSlot?44:34);
             float size=Wave(t*3.14159f)*(.8f+(i%4)*.17f);
             float px=sx+dx*travel,py=sy+dy*travel;
-            if(c==0){
-                px+=6*Wave(phase+8*t);
-                py-=48*t;
-                Picture("glow",px-8*size,py-8*size,16*size,16*size);
-                Fragment(0,px,py,size*1.53f,-75+24*Wave(t*8+phase));
+            if(fire){
+                px+=8*Wave(phase+8*t);
+                py-=61*t;
+                Picture("glow",px-11*size,py-11*size,22*size,22*size);
+                Fragment(0,px,py,size*1.9f,-75+24*Wave(t*8+phase));
             }else{
-                py-=120*t*(1-t);
-                Fragment(2,px,py,size*3.1f,0);
+                py-=132*t*(1-t);
+                Fragment(2,px,py,size*3.36f,0);
             }
+        }
+        if(!fire)return;
+        // A few final sparks lift from the settled binding, above any text.
+        for(int i=0;i<6;i++){
+            float t=(age-OpenTime-.056f*i)/.47f;
+            if(t<=0||t>=1)continue;
+            float px=SpineX-HalfWidth+26+i*21+13*Wave(i*3+5*t);
+            float py=SpineY-HalfHeight+19-(55+9*(i%3))*t;
+            float r=Wave(t*3.14159f);
+            Picture("glow",px-9*r,py-9*r,18*r,18*r);
+            Fragment(0,px,py,1.7f*r,-80+26*Wave(i+6*t));
         }
     }
 
@@ -99,31 +115,6 @@ public abstract partial class GameScreen {
         }
     }
 
-    void Kindle(float x,float y,float s,float phase){
-        Picture("glow",x-25*s,y-36*s,50*s,58*s);
-        for(int i=0;i<9;i++){
-            float u=i/9f;
-            float r=(1-u)*9*s;
-            float px=x+Wave(phase+u*5)*u*13*s,py=y-27*u*s;
-            Sphere(px,py,r,spellEdge[0]);
-            Sphere(px+1,py,r*.79f,spellBody[0]);
-            if(i<5)Sphere(px,py+2,r*.48f,spellLight[0]);
-        }
-    }
-
-    void Crest(float x,float y,float direction,float s,float progress){
-        // A water ribbon curls back on itself; the white lip breaks
-        // into free droplets as the book reaches full width.
-        for(int i=0;i<24;i++){
-            float u=i/23f,a=u*(3.45f+1.2f*progress);
-            float radius=(25-14*u)*s;
-            float dx=radius*Wave(a),dy=radius*Wave(a+1.571f)-25*s;
-            float r=(8-6*u)*s;
-            float px=x+direction*dx,py=y+dy;
-            Sphere(px,py,r,spellEdge[2]);
-            Sphere(px,py-1,r*.8f,spellBody[2]);
-            Sphere(px,py-r*.64f,r*.36f,spellLight[2]);
-        }
-    }
+    protected virtual void OpeningMagic(int colour,float x,float y,float size,float progress,float spread,float angle){}
 }
 }

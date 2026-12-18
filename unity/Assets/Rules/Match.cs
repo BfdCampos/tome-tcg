@@ -7,6 +7,7 @@ public partial class Match {
  public int turn=1,seed,result;
  public bool Over=>player.hp==0||bot.hp==0;
  public List<string> events=new List<string>();
+ public readonly List<ClashRecord> history=new List<ClashRecord>();
  uint state;
  int Roll(int n){
   state^=state<<13;state^=state>>17;state^=state<<5;
@@ -21,7 +22,7 @@ public partial class Match {
   this.seed=seed;state=seed==0?1u:(uint)seed;
   foreach(var p in new[]{player,bot}){
    foreach(int i in p==player?lib.deck:Enumerable.Range(0,13).ToList())
-    p.deck.Add(new Spell{card=lib.cards[i].Copy()});
+    p.deck.Add(new Spell{card=lib.cards[i].Copy(),finish=p==player?lib.finish:PageFinish.Plain});
    Shuffle(p.deck);Shuffle(p.quests);
    for(int i=0;i<3;i++)p.Draw();
   }
@@ -58,12 +59,14 @@ public partial class Match {
   }
   return m;
  }
+ string Who(Mage p)=>p==player?"You":"Pip";
  void Filter(Mage p){
   if(p.deck.Count==0)return;
   p.Draw();var s=p.hand[Roll(p.hand.Count)];p.hand.Remove(s);p.deck.Add(s);Shuffle(p.deck);
+  events.Add(Who(p)+" drew a page and buried one");
  }
  void Reveal(Mage p,Move m){
-  if(m.abandon)p.Advance();
+  if(m.abandon){p.Advance();events.Add(Who(p)+" abandoned a quest");}
   if(m.prepare!=null){
    p.hand.Remove(m.prepare);m.prepare.colour=m.into;p.books[m.into].Add(m.prepare);
    if(m.prepare.Effect==18)Filter(p);
@@ -81,54 +84,84 @@ public partial class Match {
   s.colour=-1;s.seal=s.dampen=s.growth=0;
   if(kind==9)p.hand.Add(s);
   if(kind==15){p.deck.Add(s);Shuffle(p.deck);}
-  events.Add(s.card.name+(kind==9?" returned":kind==15?" buried":" destroyed"));
+  events.Add(Who(p)+" · "+s.card.name+(kind==9?" returned":kind==15?" buried":" destroyed"));
  }
  void Attack(Mage target,int amount,string source){
   int before=target.hp,block=target.absorbed;
   target.Hit(amount);
-  string name=target==player?"You":"Pip";
+  string name=Who(target);
   int stopped=target.absorbed-block;
-  if(stopped>0)events.Add(name+" blocked "+stopped+" with shield");
-  events.Add(source+"  ·  "+name+" lost "+(before-target.hp)+" HP");
+  if(stopped>0)events.Add((before==target.hp?source+"  ·  ":"")+name+" blocked "+stopped+" with shield");
+  if(before>target.hp)events.Add(source+"  ·  "+name+" lost "+(before-target.hp)+" HP");
+  else if(stopped==0&&before>0)events.Add(source+"  ·  No damage");
  }
- void Win(Mage p,Move a,Mage o,Move b){
+ void Shield(Mage p,int amount){
+  int before=p.shield;
+  p.Gain(amount);
+  if(p.shield>before)events.Add(Who(p)+" gained "+(p.shield-before)+" shield");
+ }
+ SideRecord Snapshot(Mage p,Move move){
+  var s=move.cast;
+  int potency=s==null?0:Value(p,s);
+  int aura=p.books.Count(t=>t.LastOrDefault()?.Effect==(s==null?11:6));
+  int strength=p.power+potency+(s==null?3*aura:move.colour==0?2*aura:0);
+  return new SideRecord(p,move,potency,Math.Max(0,strength));
+ }
+ void Win(Mage p,Move a,Mage o,Move b,SideRecord strike){
   p.wins++;if(a.colour==2)p.blueWins++;
   var s=a.cast;var target=o.Top(b.colour);
   int loss=b.cast?.Effect??0;
-  int aura=p.books.Count(t=>t.LastOrDefault()?.Effect==(s==null?11:6));
-  int hit=p.power+(s==null?3*aura:Value(p,s)+(a.colour==0?2*aura:0));
-  Attack(o,Math.Max(0,hit),s?.card.name??"Power");
-  if(s!=null&&s.Effect!=0&&s.Effect!=7&&s.Effect!=17)events.Add(Card.Effects[s.Effect]);
+  // Report only bonuses that contributed to this hit, before damage caps
+  // and shields. A passive card may be on top without boosting its own cast.
+  int aura=strike.attack-Math.Max(0,p.power+strike.value);
+  if(aura>0)events.Add(Who(p)+" · Aura added "+aura+" attack");
+  if(s!=null&&s.dampen!=turn&&(s.Effect==8||s.Effect==12)){
+   int bonus=strike.value-s.card.Value(a.colour)-s.growth;
+   if(bonus>0)events.Add(s.card.name+" gained "+bonus+" potency");
+  }
+  Attack(o,strike.attack,s?.card.name??"Power");
   switch(s?.Effect){
-   case 1:Attack(o,3,s.card.name);break;
-   case 2:p.Gain(7);break;
-   case 3:s.growth+=2;break;
-   case 4:if(target!=null)target.dampen=turn+1;break;
-   case 5:Attack(o,2,s.card.name);break;
+   case 1:Attack(o,3,s.card.name+" bonus");break;
+   case 2:Shield(p,7);break;
+   case 3:s.growth+=2;events.Add(s.card.name+" grew by 2 potency");break;
+   case 4:
+    if(target!=null){target.dampen=turn+1;events.Add(target.card.name+" dampened next turn");}
+    break;
+   case 5:Attack(o,2,s.card.name+" bonus");break;
    case 9:case 15:Remove(o,target,s.Effect);break;
    case 10:Filter(p);break;
-   case 13:var best=Strongest(o,o.All);if(best!=null)best.seal=turn+1;break;
-   case 14:o.redLock=turn+1;break;
+   case 13:
+    var best=Strongest(o,o.All);
+    if(best!=null){best.seal=turn+1;events.Add(best.card.name+" sealed next turn");}
+    break;
+   case 14:o.redLock=turn+1;events.Add(Who(o)+" · Red locked next turn");break;
    case 16:Remove(o,o.Top(2),16);Remove(p,s,16);break;
   }
-  if(loss==7){o.Gain(2);events.Add("Defender gained 2 shield");}
-  if(loss==17){o.hp=Math.Min(80,o.hp+3);events.Add("Defender healed 3");}
+  if(loss==7)Shield(o,2);
+  if(loss==17){
+   int before=o.hp;
+   o.hp=Math.Min(80,o.hp+3);
+   if(o.hp>before)events.Add(Who(o)+" healed "+(o.hp-before)+" HP");
+  }
  }
  public void Resolve(Move a,Move b){
   if(Over||!player.Legal(a,turn)||!bot.Legal(b,turn))throw new ArgumentException("Illegal commitment");
   events.Clear();
   Reveal(player,a);Reveal(bot,b);
+  var mine=Snapshot(player,a);
+  var theirs=Snapshot(bot,b);
   result=a.colour==b.colour?0:(a.colour+1)%3==b.colour?1:-1;
   if(result==0){
    Attack(player,bot.power/10,"Tie");Attack(bot,player.power/10,"Tie");
-   if(a.cast?.Effect==1)Attack(bot,3,a.cast.card.name);
-   if(b.cast?.Effect==1)Attack(player,3,b.cast.card.name);
-  }else if(result==1)Win(player,a,bot,b);else Win(bot,b,player,a);
+   if(a.cast?.Effect==1)Attack(bot,3,a.cast.card.name+" bonus");
+   if(b.cast?.Effect==1)Attack(player,3,b.cast.card.name+" bonus");
+  }else if(result==1)Win(player,a,bot,b,mine);else Win(bot,b,player,a,theirs);
   bool x=Check(player,a,result),y=Check(bot,b,-result);
   var t=Strongest(bot,bot.books.Select(l=>l.LastOrDefault()));
   var u=Strongest(player,player.books.Select(l=>l.LastOrDefault()));
   if(x)Remove(bot,t,16);
   if(y)Remove(player,u,16);
+  history.Add(new ClashRecord(this,mine,theirs));
   if(!Over){turn++;player.Draw();bot.Draw();}
  }
 }

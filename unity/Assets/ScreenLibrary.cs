@@ -7,6 +7,8 @@ namespace Tome {
 public abstract partial class GameScreen {
  protected string[] artwork;
  List<int> draft;
+ PageFinish draftFinish;
+ bool pickingSleeve;
  int editId,previous,inspected,profile;
  Card edit;
  const int SheetSize=6;
@@ -15,6 +17,8 @@ public abstract partial class GameScreen {
 
  void OpenList(bool admin){
   draft=new List<int>(lib.deck);
+  draftFinish=lib.finish;
+  pickingSleeve=false;
   inspected=0;
   Go(admin?"admin":"deck");
  }
@@ -23,11 +27,43 @@ public abstract partial class GameScreen {
   Picture("dark",84,6,236,58);
   T(103,11,198,47,title,23,Gold,true);
   Button(5,14,80,44,"Back",leave);
-  if(colour<0)Picture("plainPage",333,7,43,55);
+  if(page=="deck"){
+   if(pickingSleeve)return;
+   bool over=mouseX>=322&&mouseX<396&&mouseY>=3&&mouseY<69;
+   Picture("shadow",335,28,48,26);
+   if(over)Picture("glow",321,-9,76,73);
+   PageStack(draftFinish,342,over?0:3,33,46);
+   T(322,47,74,20,"Sleeves",13,over?Gold:Paper,true);
+   Tap(322,3,74,66,()=>pickingSleeve=true);
+  }
+  else if(colour<0)Picture("plainPage",333,7,43,55);
   else Picture("tome"+colour,328,6,57,57);
  }
 
+ void Sleeves(){
+  LibraryHeader("Deck sleeves",()=>pickingSleeve=false,0);
+  T(16,163,368,46,"Choose a finish",27,Gold,true);
+  T(18,211,364,30,"Tap a stack to dress your pages.",17,Paper);
+  for(int i=0;i<3;i++){
+   var finish=(PageFinish)i;
+   int cx=76+i*124;
+   bool current=finish==draftFinish;
+   bool hover=Math.Abs(mouseX-cx)<60&&mouseY>=258&&mouseY<488;
+   int y=278-(current?10:0)-(hover?5:0);
+   if(current||hover)Picture("glow",cx-94,y-27,188,212);
+   Picture("shadow",cx-62,y+111,124,58);
+   PageStack(finish,cx-54,y,108,152);
+   Action choose=()=>{draftFinish=finish;pickingSleeve=false;};
+   Tap(cx-60,258,120,230,choose);
+   Button(cx-58,440,116,46,finish.ToString(),choose,current,17);
+  }
+  Picture("scroll",25,541,350,142);
+  T(62,577,276,27,draftFinish+" selected",18,Sepia,true);
+  T(58,604,284,26,"Save your deck to keep this finish.",15,Brown);
+ }
+
  void Collection(){
+  if(pickingSleeve){Sleeves();return;}
   bool admin=page=="admin";
   int first=offset*SheetSize,count=(lib.cards.Count+SheetSize-1)/SheetSize;
   if(inspected<first||inspected>=first+SheetSize)inspected=first;
@@ -68,7 +104,7 @@ public abstract partial class GameScreen {
   if(offset+1<count)Button(269,665,122,45,"Next",()=>offset++);
   T(134,666,132,42,"Page "+(offset+1)+" / "+count,16,Paper,true);
   if(admin)Bottom("Create spell",()=>BeginEdit(-1));
-  else if(draft.Count==13)Bottom("Save deck",()=>{lib.deck=draft;Save(lib);Go("home");});
+  else if(draft.Count==13)Bottom("Save deck",()=>{lib.deck=draft;lib.finish=draftFinish;Save(lib);Go("home");});
   else {
    int needed=13-draft.Count;
    string message=(needed>0?"Add ":"Remove ")+Math.Abs(needed)+(Math.Abs(needed)==1?" spell":" spells")+" to save";

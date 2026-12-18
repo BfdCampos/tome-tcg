@@ -12,6 +12,8 @@ Choose **Duel Pip**, pick a quest and mark any starting pages to replace. Each t
 2. **Choose your attack.** Tap one of your tomes to pin it open. Select the queued page, an older spell or **Power** alone, even from an empty tome. You can skip learning by going straight to a tome. Changing the queued page or its colour clears your attack choice.
 3. **Cast.** Check the lightning bolt above your chosen tome. Tap **Cast** to reveal both moves. Red beats green, green beats blue, and blue beats red. Ties hurt both players. Shields absorb damage before HP. Each turn recap lasts 2.4 seconds. Tap to skip or open **Log** to pause. Closing the log restarts the timer. The final result stays until you choose **Home** or **Rematch**.
 
+Open the duel menu and choose **Battle log**, or tap **Log** on a recap. The log shows this duel’s clashes newest first. Tap a turn for spell art, learned pages, changes to health, power and shield, and the event sequence. Back returns to the same log page. A new duel starts with an empty log.
+
 Hover over either side’s tomes to open a preview. The board softens behind the book and returns to focus when it closes. Tap a draw pile to briefly show its page count.
 
 Hover over either quest scroll to turn it towards you and reveal the current objective and reward. Tap to bring it to the centre. The parchment grows as the rollers unwind, revealing all three objectives with completed tasks crossed out. Tap outside to roll it back up.
@@ -49,6 +51,8 @@ Run `.\Tome.exe -tomeTest` from the build folder for an automated duel. Use `.\T
 
 | Flag | Preview |
 | --- | --- |
+| `-journalCheck` | Six sample turns, menu, battle log pages and a turn breakdown |
+| `-elementCheck` | Fire and water through the lift, page turn and settling animation |
 | `-greenCheck` | Leaves as both green tomes open |
 | `-bookmarkCheck` | Bookmark combinations and potency badges |
 | `-paperCheck` | Quest scrolls and elemental effects on dragged pages |

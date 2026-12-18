@@ -101,9 +101,10 @@ public abstract partial class GameScreen {
    infusion=target;
    infusionStrength=Unit((time-enteredTome)/(target==1?.38f:.24f));
   }
+  if(infusion==1)PageVines((int)cx-w/2,(int)cy-h/2,w,h,infusionStrength,false);
   if(w>102)Tile(s.card,(int)cx-w/2,(int)cy-h/2,w,h,true,colour);
   else SpellPage(s.card.art,s.card.FirstColour,s.card.BookmarkMask,cx-w*.5f,cy-h*.5f,w,h);
-  if(infusion==1)PageVines((int)cx-w/2,(int)cy-h/2,w,h,infusionStrength);
+  if(infusion==1)PageVines((int)cx-w/2,(int)cy-h/2,w,h,infusionStrength,true);
   infusion=-1;
   infusionStrength=0;
   Rotate(-angle,cx,cy);

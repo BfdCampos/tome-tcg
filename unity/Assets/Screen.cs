@@ -70,8 +70,8 @@ public abstract partial class GameScreen {
     f==null?Dim:gilded?Ink:Paper,true);
  }
  public const float CanvasHeight=400f*852/393;
- protected string Background=>page=="home"?"arena":page=="field"||page=="book"||page=="clash"||page=="result"||page=="help"||page=="quests"?"sky":"playmat";
- protected float Inset=>page=="field"||page=="book"||page=="quests"||page=="result"||page=="clash"||(page=="help"&&back=="field")?14:(CanvasHeight-800)/2;
+ protected string Background=>page=="home"?"arena":page=="journal"||page=="field"||page=="book"||page=="clash"||page=="result"||page=="help"||page=="quests"?"sky":"playmat";
+ protected float Inset=>page=="journal"||page=="field"||page=="book"||page=="quests"||page=="result"||page=="clash"||(page=="help"&&back=="field")?14:(CanvasHeight-800)/2;
  void Bottom(string s,Action f)=>Button(18,page=="field"?760:730,364,60,s,f,true,18);
  void Go(string next){page=next;offset=0;started=time;}
  void Header(string title,string dest="home"){
@@ -85,9 +85,10 @@ public abstract partial class GameScreen {
    case "home":Home();break;
    case "open":Opening();break;
    case "field":Field();HoverBook();break;
-   case "clash":Arena(true);action=null;if(time-started>2.2f)Go("result");break;
+   case "clash":ShowClash();break;
    case "book":Book();break;
    case "result":Result();break;
+   case "journal":Journal();break;
    case "quests":Quests();break;
    case "help":Help();break;
    case "deck":case "admin":Collection();break;
