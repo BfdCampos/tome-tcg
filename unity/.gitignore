@@ -1,0 +1,12 @@
+Library/
+Temp/
+Logs/
+UserSettings/
+Build/
+Assets/Resources/cards/
+Assets/Resources/*.png
+*.csproj
+*.sln
+Play/
+Release/
+Game/

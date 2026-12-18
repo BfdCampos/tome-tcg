@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+namespace Tome {
+[Serializable] public class Card {
+ public string name,art,school;
+ public int colour,potency,effect,alt=-1,altPower,altEffect;
+ public Card(){}
+ public Card(string n,string a,int c,int p,int e=0,string s="",int b=-1,int v=0,int f=0){
+  name=n;art=a;colour=c;potency=p;effect=e;school=s;alt=b;altPower=v;altEffect=f;
+ }
+ public int Value(int c)=>c==alt?altPower:potency;
+ public int Skill(int c)=>c==alt?altEffect:effect;
+ public Card Copy()=>(Card)MemberwiseClone();
+ public static readonly string[] Colours={"Red","Green","Blue"};
+ public static readonly string[] Effects={
+ "Basic spell","Win or tie · Deal 3 more","Win · Gain 7 shield","Win · Grow by 2 potency",
+ "Win · Dampen their top for 1 turn","Win · Deal 2 more","Aura · Red spells deal 2 more",
+ "Lose · Gain 2 shield","At 10 HP or less · Add 20 potency","Win · Return their top to hand",
+ "Win · Draw 1, bury a random card","Aura · Power-only hits deal 3 more","+1 per red spell in play",
+ "Win · Seal strongest spell for 1 turn","Win · Lock red for 1 turn","Win · Bury their top",
+ "Win · Destroy their top blue and this","Lose · Heal 3","Prepare · Draw 1, bury a random card"};
+ public static List<Card> Starter()=>new List<Card>{
+ new Card("Fireball","meteor-shower",0,5),
+ new Card("Ember Bite","spreading-fire",0,0,1,"Pyromancer"),
+ new Card("Flame Ward","prevent-harm",0,0,2),
+ new Card("Rising Flame","syphon-fire",0,0,3),
+ new Card("Frostbind","hailstorm",2,2,4,"Cryomancer"),
+ new Card("Frostfire Bolt","frostfire-bolt",0,3,5,"",2,4),
+ new Card("Kindling","burning-branch",1,2,6),
+ new Card("Stoneskin","stomp",1,3,7,"Geomancer"),
+ new Card("Last Stand","natures-wrath",1,3,8),
+ new Card("Gale","windy-valley",2,3,9,"Airomancer"),
+ new Card("Tidecaller","sacred-water",2,3,10,"Hydromancer"),
+ new Card("Iron Stance","great-sword",1,0,11,"Somomancer"),
+ new Card("Star Chart","purple-orb",2,0,12,"Astromancer"),
+ new Card("Silence Rune","hex",2,2,13,"Cryomancer"),
+ new Card("Eclipse","void-space",2,0,14,"Cryomancer"),
+ new Card("Deep Bury","unstable-ground",1,2,15,"Geomancer"),
+ new Card("Immolating Page","boiling-temperature",0,0,16),
+ new Card("Soothing Rain","sacred-pool",2,3,17,"Hydromancer"),
+ new Card("Scout's Omen","lucky-clover-wand",1,3,18),
+ new Card("Frost-Ember Twin","frost-burn",0,3,5,"Pyro / Cryo",1,2,4)};
+}
+[Serializable] public class Library {
+ public List<Card> cards=Card.Starter();
+ public List<int> deck=Enumerable.Range(0,13).ToList();
+}
+public class Spell {
+ public Card card;
+ public int colour=-1,growth,seal,dampen;
+ public int Effect=>card.Skill(colour);
+}
+public class Move {
+ public Spell prepare,cast;
+ public int into,colour=-1;
+ public bool abandon;
+}
+public class Mage {
+ public int hp=80,power=10,shield,absorbed,lost,wins,redLock,step,blueWins;
+ public List<Spell> deck=new List<Spell>(),hand=new List<Spell>();
+ public List<Spell>[] books={new List<Spell>(),new List<Spell>(),new List<Spell>()};
+ public IEnumerable<Spell> All=>books.SelectMany(b=>b);
+ public List<int> quests=Enumerable.Range(0,7).ToList();
+ public int Quest=>quests.Count==0?-1:quests[0];
+ public Spell Top(int c)=>books[c].LastOrDefault();
+ public void Draw(){if(deck.Count>0){hand.Add(deck[0]);deck.RemoveAt(0);}}
+ public void Hit(int n){
+  int absorb=Math.Min(shield,n);shield-=absorb;absorbed+=absorb;
+  int damage=Math.Min(hp,n-absorb);hp-=damage;lost+=damage;
+ }
+ public void Gain(int n)=>shield=Math.Min(20,shield+n);
+ public void Advance(){quests.RemoveAt(0);step=0;}
+ public bool Legal(Move m,int turn){
+  if(m.colour<0||m.colour>2||(m.colour==0&&redLock==turn))return false;
+  if(m.abandon&&(Quest<0||m.prepare!=null))return false;
+  if(m.prepare!=null&&(!hand.Contains(m.prepare)||m.into<0||
+    (m.prepare.card.colour!=m.into&&m.prepare.card.alt!=m.into)))return false;
+  return m.cast==null||(m.cast.seal!=turn&&(books[m.colour].Contains(m.cast)||
+   (m.cast==m.prepare&&m.into==m.colour)));
+ }
+}
+}
