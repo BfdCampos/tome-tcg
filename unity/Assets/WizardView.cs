@@ -45,9 +45,11 @@ public sealed class WizardView {
  }
  public void Draw(Rect bounds,float clock,float charge,float release,float hurt,int colour,out float tx,out float ty){
   model.Pose(clock,charge,release,hurt);
-  staff.Pose(clock,charge,release,colour);
   float size=bounds.height*1.28f*(2.45f/1.68f);
   Rect r=new Rect(bounds.center.x-size/2,bounds.center.y-size/2,size,size);
+  Vector3 focus=camera.ViewportToWorldPoint(new Vector3((200f-r.x)/size,(r.yMax-298f)/size,7));
+  model.Aim(camera.transform,focus,charge,release);
+  staff.Pose(clock,charge,release,colour);
   var v=camera.WorldToViewportPoint(staff.tip.position);
   tx=r.x+size*v.x;ty=r.yMax-size*v.y;
   if(Event.current.type==EventType.Repaint){

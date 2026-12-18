@@ -5,18 +5,21 @@ using UnityEngine;
 // independent of frame rate without storing all 18 combinations as clips.
 public sealed class DuelAudio {
     const int Rate = 32000;
-    const float Launch = .82f, Collision = 1.2f, Hit = 1.52f;
+    const float Launch = .72f, Collision = .90f, Push = 1.32f, Hit = 1.60f;
     readonly AudioSource source;
-    readonly AudioClip[] spells = new AudioClip[3];
+    readonly AudioClip beam;
+    readonly AudioClip[] surges = new AudioClip[3];
     readonly AudioClip[] endings = new AudioClip[3];
     readonly AudioClip shield;
 
     public DuelAudio(AudioSource source) {
         this.source = source;
-        // The three spells form a D major chord.
-        spells[0] = Spell(293.66f, 0);
-        spells[1] = Spell(369.99f, 1);
-        spells[2] = Spell(440f, 2);
+        // The common clip has its own peak trim. The colour and outcome
+        // layers are completely silent until the beam breaks through.
+        beam = Beam();
+        surges[0] = Surge(293.66f, 0);
+        surges[1] = Surge(369.99f, 1);
+        surges[2] = Surge(440f, 2);
         for (int i = -1; i <= 1; i++) endings[i + 1] = Ending(i);
 
         var glass = new Layer();
@@ -28,48 +31,55 @@ public sealed class DuelAudio {
     }
 
     public void Play(int outcome, int colour, bool block) {
-        source.PlayOneShot(spells[Mathf.Clamp(colour, 0, 2)]);
+        source.PlayOneShot(beam);
+        source.PlayOneShot(surges[Mathf.Clamp(colour, 0, 2)]);
         source.PlayOneShot(endings[Math.Sign(outcome) + 1]);
         if (block) source.PlayOneShot(shield);
     }
 
-    static AudioClip Spell(float root, int element) {
+    static AudioClip Beam() {
         var phrase = new Layer();
-        phrase.Tone(0, .83f, root * .5f, root, .090f, .55f);
-        phrase.Tone(.08f, .73f, root * .751f, root * 1.5f, .046f, .47f);
-        phrase.Air(.13f, .69f, .042f);
-        float[] notes = { 1, 1.5f, 2, 3, 4 };
+        phrase.Tone(0, Launch, 147, 294, .086f, .54f);
+        phrase.Tone(.08f, .64f, 220, 440, .04f, .49f);
+        phrase.Air(.12f, .60f, .058f);
+        float[] notes = { 294, 440, 587, 880, 1175 };
         for (int i = 0; i < notes.Length; i++) {
-            float start = .06f + i * .154f;
-            phrase.Bell(start, root * notes[i], .041f, .38f);
+            phrase.Bell(.055f + i * .133f, notes[i], .046f, .27f);
         }
-        // A short, pitched attack gives way to the breath of the projectile.
-        phrase.Tone(Launch, .29f, root * 1.72f, root * .25f, .106f, .012f);
-        phrase.Tone(Launch, .23f, 190, 64, .114f, .006f);
-        phrase.Air(Launch - .048f, .43f, .135f);
+        phrase.Tone(Launch, .19f, 932, 147, .112f, .006f);
+        phrase.Tone(Launch, .17f, 186, 64, .141f, .004f);
+        phrase.Air(Launch, .23f, .164f);
+        phrase.Air(Collision, .19f, .199f);
+        phrase.Tone(Collision, .20f, 295, 76, .182f, .004f);
+        phrase.Bell(Collision, 1174.66f, .064f, .32f);
+        phrase.Arc(Collision, Push-Collision+.055f);
+        return phrase.Render("Crossed beams", .36f);
+    }
+
+    static AudioClip Surge(float root, int element) {
+        var phrase = new Layer();
+        phrase.Tone(Push, .28f, root * .66f, root * 2, .125f, .17f);
+        phrase.Air(Push, .30f, .17f);
         if (element == 0) {
-            for (int i = 0; i < 6; i++) phrase.Air(Launch + i * .051f, .031f, .056f);
+            for (int i = 0; i < 6; i++) phrase.Air(Push + i * .046f, .032f, .099f);
         } else if (element == 1) {
-            phrase.Tone(.87f, .27f, 740, 1110, .042f, .076f);
-            phrase.Tone(.93f, .29f, 1110, 740, .025f, .062f);
+            phrase.Tone(Push, .27f, 740, 1110, .042f, .076f);
+            phrase.Tone(Push+.06f, .22f, 1110, 740, .025f, .062f);
         } else {
-            for (int i = 0; i < 4; i++) phrase.Tone(.85f + i * .069f, .14f,
+            for (int i = 0; i < 4; i++) phrase.Tone(Push + i * .052f, .12f,
                 420 + i * 94, 960 + i * 115, .048f, .014f);
         }
-        phrase.Air(Collision, .16f, .095f);
-        phrase.Tone(Collision, .21f, 244, 75, .112f, .004f);
-        phrase.Bell(Collision, 1174.66f, .044f, .32f);
-        return phrase.Render("Conjure " + element, .29f);
+        return phrase.Render("Breakthrough " + element, .24f);
     }
 
     static AudioClip Ending(int outcome) {
         var ending = new Layer();
-        ending.Air(Hit, .17f, .089f);
-        ending.Tone(Hit, .29f, 185, 58, .14f, .007f);
+        ending.Air(Hit, .17f, .16f);
+        ending.Tone(Hit, .29f, 185, 58, .19f, .005f);
         if (outcome > 0) {
-            ending.Bell(Hit, 587.33f, .078f, .64f);
-            ending.Bell(Hit + .087f, 739.99f, .065f, .54f);
-            ending.Bell(Hit + .174f, 880, .056f, .47f);
+            ending.Bell(Hit, 587.33f, .078f, .59f);
+            ending.Bell(Hit + .087f, 739.99f, .065f, .50f);
+            ending.Bell(Hit + .174f, 880, .056f, .42f);
         } else if (outcome < 0) {
             ending.Tone(Hit, .43f, 330, 147, .096f, .025f);
             ending.Tone(Hit + .009f, .34f, 495, 220, .043f, .033f);
@@ -99,6 +109,22 @@ public sealed class DuelAudio {
         public void Bell(float start, float pitch, float gain, float length) {
             Tone(start, length, pitch, pitch, gain, .007f);
             Tone(start, length * .61f, pitch * 2.011f, pitch * 2, gain * .27f, .004f);
+        }
+
+        // Accelerating tremolo and FM sidebands build pressure while the
+        // two beams hold in place. Both oscillators follow the same envelope.
+        public void Arc(float start, float length) {
+            int offset=(int)(Rate*start), count=(int)(Rate*length);
+            double phase=0, pulse=0;
+            for (int i=0; i<count; i++) {
+                float t=i/(float)count;
+                phase+=2*Math.PI*(147+73*t*t)/Rate;
+                pulse+=2*Math.PI*(8+21*t)/Rate;
+                double carrier=Math.Sin(phase+(.4+.8*t)*Math.Sin(3*phase));
+                double gain=(.072+.061*t)*(.75+.25*Math.Cos(pulse));
+                float fade=Math.Min(1,Math.Min(24*t,9*(1-t)));
+                samples[offset+i]+=fade*(float)(carrier*gain);
+            }
         }
 
         public void Tone(float start, float length, float from, float to, float gain, float attack) {

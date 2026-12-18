@@ -288,15 +288,40 @@ public class WizardModel {
     }
     static float RoundPower(float x)=>Sign(x)*Pow(Abs(x),.48f);
     public void Pose(float clock,float charge,float release,float hurt){
-        float breath=Sin(clock*2.62f);
-        torso.localPosition=P(.021f*breath-.076f*release+.08f*hurt,.58f+.019f*breath-.038f*charge,-.05f*release);
-        torso.localRotation=Quaternion.Euler(5*release-12*hurt,9*charge-10*release,1.6f*breath-4*charge+7*release-9*hurt);
+        float breath=Sin(clock*2.62f)*(1-.92f*release);
+        torso.localPosition=P(.021f*breath+.067f*charge-.038f*release+.08f*hurt,
+                              .58f+.019f*breath-.038f*charge,-.05f*release);
+        torso.localRotation=Quaternion.Euler(5*release-12*hurt,9*charge-10*release,
+                                             1.6f*breath-13*charge+10*release-9*hurt);
         head.localRotation=Quaternion.Euler((hero?0:5)+3*breath+9*charge-7*hurt,4*Sin(clock*1.6f)+(hero?1:-6),2*breath-5*charge);
         hat.localRotation=Quaternion.Euler(2*Sin(clock*2.62f-.6f),0,2*Sin(clock*2.62f-.3f)-6*release);
-        arm.localRotation=Quaternion.Euler(0,-15*charge+19*release,-2*breath-26*charge+6*release+26*hurt);
-        hand.localRotation=Quaternion.Euler(0,0,32+11*charge+18*release);
-        freeArm.localRotation=Quaternion.Euler(0,-11*release,-8+6*breath-16*charge+21*release);
+        arm.localRotation=Quaternion.Euler(0,0,-2*breath+26*hurt);
+        hand.localRotation=Quaternion.Euler(0,0,32);
+        freeArm.localRotation=Quaternion.Euler(0,-19*release+20*charge,-8+6*breath-24*charge+22*release);
         tails.localRotation=Quaternion.Euler(0,11*Sin(clock*3.3f),-12+6*Sin(clock*3.85f)+16*release+8*charge);
         eyes.localScale=P(1,Max(.086f,1-hurt-Clamp01((Sin(clock*1.7f)-.993f)*160)),1);
+    }
+
+    // Solve from shoulder to wrist, then from wrist to crystal. The sleeve
+    // and fingers remain fixed to their joints through the entire stroke.
+    public void Aim(Transform view,Vector3 focus,float charge,float release){
+        float weight=Clamp01(charge+release);
+        if(weight<.0001f)return;
+        float stroke=release/(charge+release);
+        Vector3 aim=Vector3.ProjectOnPlane(focus-arm.position,view.forward).normalized;
+        float side=hero?1:-1;
+        // Retract the arm toward the waist and load the staff upright.
+        // On release, both project along the same line through the focus.
+        Vector3 windArm=view.TransformDirection(P(side*.55f,-.39f,-.74f));
+        Vector3 windStaff=view.TransformDirection(P(side*.23f,.54f,-.81f));
+        Vector3 punch=aim*.71f-view.forward*.704f;
+        float reach=hero?.61f:.515f;
+        Vector3 axis=aim*reach-view.forward*Sqrt(1-reach*reach);
+        Vector3 forearm=Vector3.Slerp(windArm,punch,stroke);
+        Vector3 shaft=Vector3.Slerp(windStaff,axis,stroke);
+        var reachRotation=Quaternion.FromToRotation(hand.position-arm.position,forearm);
+        arm.rotation=Quaternion.Slerp(Quaternion.identity,reachRotation,weight)*arm.rotation;
+        var aimRotation=Quaternion.FromToRotation(hand.up,shaft);
+        hand.rotation=Quaternion.Slerp(Quaternion.identity,aimRotation,weight)*hand.rotation;
     }
 }

@@ -73,10 +73,7 @@ public abstract partial class GameScreen {
  protected virtual void ScrollPaper(float cx,float cy,float width,float height,float tilt){
   Picture("scroll",cx-width*.5f,cy-height*.5f,width,height);
  }
- // The spell leaves the staff at full extension. Cache both tips at launch so
- // recovering the pose does not drag the projectiles back towards the caster.
- const float LaunchAt=.82f,CollideAt=1.20f,StrikeAt=1.52f;
- float playerTipX,playerTipY,pipTipX,pipTipY;
+ const float LaunchAt=.72f,CollideAt=.90f,PushAt=1.32f,StrikeAt=1.60f;
  static readonly string[] spellEdge={"E12B0A","035642","1246CE"};
  static readonly string[] spellBody={"FF8115","24D780","00BCFF"};
  static readonly string[] spellLight={"FFF69A","E1FF63","A9FFFF"};
@@ -84,26 +81,22 @@ public abstract partial class GameScreen {
 
  void BattleScene(bool clash){
   float age=time-started;
-  float charge=clash?Unit(age/.65f)*Unit((LaunchAt-age)/.17f):0;
-  float release=clash?Unit((age-.65f)/.17f)*Unit((1.10f-age)/.28f):0;
-  float hurt=clash?Unit((age-StrikeAt+.02f)*11)*Unit((2.04f-age)*3):0;
-  if(clash)Box(0,0,400,800,"30101332",0);
-  int us=play.colour<0?2:play.colour,them=clash?enemy.colour:0;
+  float charge=clash?Unit(age/.56f)*Unit((LaunchAt-age)/.16f):0;
+  float release=clash?Unit((age-.56f)/.16f)*Unit((1.90f-age)/.30f):0;
+  float hurt=clash?Unit((age-StrikeAt)*11)*Unit((2.04f-age)*3):0;
+  if(clash)Box(0,-Inset,400,CanvasHeight,"15163453",0);
+  bool launched=clash&&age>=LaunchAt;
+  int us=launched?play.colour:-1,them=launched?enemy.colour:-1;
   Picture("shadow",219,258,144,42);
   Picture("shadow",33,422,161,46);
   Wizard(false,214,155,154,129,charge,release,game.result>=0?hurt:0,them,out float px,out float py);
   Wizard(true,22,304,175,146,charge,release,game.result<=0?hurt:0,us,out float hx,out float hy);
   if(clash){
-   if(age<=LaunchAt||playerTipX==0){
-    playerTipX=hx; playerTipY=hy; pipTipX=px; pipTipY=py;
-   }
-   if(age<LaunchAt){
-    ChargeSpell(us,hx,hy,age);
-    ChargeSpell(them,px,py,age);
+   if(!launched){
+    Gather(hx,hy,age);
+    Gather(px,py,age);
    }else{
-    FlySpell(us,playerTipX,playerTipY,290,225,age,game.result);
-    FlySpell(them,pipTipX,pipTipY,109,376,age,-game.result);
-    Impact(game.result>=0?us:them,200,251,age-CollideAt,.65f);
+    BeamClash(age,hx,hy,px,py,us,them);
     if(game.result>=0)Impact(us,290,225,age-StrikeAt,game.result==0?.72f:1);
     if(game.result<=0)Impact(them,109,376,age-StrikeAt,game.result==0?.72f:1);
     if(game.result>=0)StrikeReadout(pip,pipBefore,290,225,age-StrikeAt);
@@ -114,7 +107,7 @@ public abstract partial class GameScreen {
  }
  void StrikeReadout(Mage p,BeforeClash before,float x,float y,float t){
   int blocked=p.absorbed-before.absorbed,damage=p.lost-before.lost;
-  if(blocked>0&&t>-.17f&&t<.40f){
+  if(blocked>0&&t>=0&&t<.40f){
    float r=57*Unit(1+t/.17f)*Unit((.40f-t)/.18f);
    Sphere(x,y,r,"69107CE4");
    Sphere(x,y,r*.85f,"5127DEFF");
@@ -176,39 +169,6 @@ public abstract partial class GameScreen {
   Sphere(x,y,r*.56f,spellLight[c]);
   Sphere(x,y,r*.32f,"FFFFFF");
  }
- void ChargeSpell(int c,float x,float y,float age){
-  float f=Unit(age/.69f);
-  for(int i=0;i<9;i++){
-   float t=(age*1.62f+i*.31f)%1;
-   float a=i*2.4f+t*2;
-   float dist=14+35*(1-t)*(1-t);
-   Fragment(c,x+dist*Wave(a+1.57f),y+dist*Wave(a),f*(2.6f+2*Wave(t*3.14f)),a*57.3f+120);
-  }
-  SpellCore(c,x,y,f*(15+1.3f*Wave(time*32)));
- }
- void FlySpell(int c,float sx,float sy,float tx,float ty,float age,int outcome){
-  if(age>StrikeAt||outcome<0&&age>CollideAt)return;
-  float headX=sx,headY=sy;
-  for(int i=13;i>=0;i--){
-   float t=age-i*.012f;
-   if(t<LaunchAt)continue;
-   bool after=t>=CollideAt;
-   float progress=after?(t-CollideAt)/(StrikeAt-CollideAt):(t-LaunchAt)/(CollideAt-LaunchAt);
-   float bend=Wave(progress*3.14159f);
-   float x=after?200+(tx-200)*progress:sx+(200-sx)*progress;
-   float y=after?251+(ty-251)*progress:sy+(251-sy)*progress;
-   y-=bend*(after?9:22);
-   if(i==0){headX=x;headY=y;break;}
-   float strength=1-i/14f;
-   float ripple=Wave(i*.65f-time*21)*i;
-   if(c==2)x+=ripple*.65f;
-   Sphere(x,y,12*strength,spellEdge[c]);
-   Sphere(x,y,10*strength,spellBody[c]);
-   Sphere(x,y,6*strength,spellLight[c]);
-   if(i%3==0)Fragment(c,x+ripple*2,y+i*Wave(i)*1.5f,4*strength+1.8f,time*340+i*30);
-  }
-  SpellCore(c,headX,headY,outcome==0&&age>CollideAt?9:14);
- }
  void Impact(int c,float x,float y,float elapsed,float scale){
   if(elapsed<0||elapsed>.63f)return;
   float t=elapsed/.63f;
@@ -228,11 +188,11 @@ public abstract partial class GameScreen {
  void Arena(bool clash){
   BattleScene(clash);
   if(clash){
-   Picture("dark",60,9,280,61);
-   string turnLabel="Clash";
-   if(time-started>=CollideAt)turnLabel=game.result==0?"Tie · both hit":game.result>0?"You win the clash":"Pip wins the clash";
-   T(90,12,220,55,turnLabel,21,Gold,true);
-   RecapSpells();
+   if(time-started>=StrikeAt){
+    string turnLabel=game.result==0?"Tie":game.result>0?"Clash won":"Clash lost";
+    T(25,20,350,64,turnLabel,37,RecapInk,true);
+   }
+   if(time-started>=LaunchAt)RecapSpells();
    return;
   }
   Pile(18,12,pip);
@@ -291,7 +251,6 @@ public abstract partial class GameScreen {
  }
  protected virtual void PlayClash(int outcome,int colour,bool blocked){}
  void Clash(){
-  playerTipX=0;
   mineBefore=new BeforeClash(me);pipBefore=new BeforeClash(pip);
   delta=me.hp;botDelta=pip.hp;
   game.Resolve(play,enemy);delta=me.hp-delta;botDelta=pip.hp-botDelta;

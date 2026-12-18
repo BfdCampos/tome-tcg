@@ -22,10 +22,30 @@ public sealed class TomeApp : MonoBehaviour {
   gameObject.AddComponent<AudioListener>();
   ui=new Board(audioSource);
   if(Environment.GetCommandLineArgs().Contains("-gallery"))StartCoroutine(Gallery());
-  if(Environment.GetCommandLineArgs().Contains("-tomeTest")){
+  if(Environment.GetCommandLineArgs().Contains("-beamTest")){
+   Application.runInBackground=true;
+   StartCoroutine(BeamStudy());
+  }else if(Environment.GetCommandLineArgs().Contains("-tomeTest")){
    Application.runInBackground=true;
    StartCoroutine(Smoke());
   }
+ }
+ // Render a reproducible comparison without changing the saved deck or its card definitions.
+ System.Collections.IEnumerator BeamStudy(){
+  yield return new WaitForSeconds(.45f);
+  for(int i=0;i<2;i++){
+   ui.StageBeamCheck(i==0?10:30,i==0?30:10);
+   string prefix=Application.dataPath+"/../"+(i==0?"thin":"thick");
+   yield return new WaitForSeconds(.45f);
+   ScreenCapture.CaptureScreenshot(prefix+"-charge.png");
+   yield return new WaitForSeconds(.62f);
+   ScreenCapture.CaptureScreenshot(prefix+"-contact.png");
+   yield return new WaitForSeconds(.4f);
+   ScreenCapture.CaptureScreenshot(prefix+"-push.png");
+   yield return new WaitForSeconds(.85f);
+  }
+  yield return new WaitForSeconds(.25f);
+  Application.Quit();
  }
  System.Collections.IEnumerator Smoke(){
   yield return new WaitForSeconds(.45f);
@@ -68,7 +88,9 @@ public sealed class TomeApp : MonoBehaviour {
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../charge.png");
     yield return new WaitForSeconds(.52f);
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../attack.png");
-    yield return new WaitForSeconds(1.4f);
+    yield return new WaitForSeconds(.43f);
+    ScreenCapture.CaptureScreenshot(Application.dataPath+"/../push.png");
+    yield return new WaitForSeconds(.97f);
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../result.png");
     yield return new WaitForSeconds(.3f);
    }else yield return new WaitForSeconds(2.5f);
@@ -337,6 +359,25 @@ public sealed class TomeApp : MonoBehaviour {
    else if(asset=="stack"||asset=="shadow"||asset=="glow"||asset=="arena"||asset=="playmat"||asset=="logo")GUI.DrawTexture(r,images[asset]);
    else GUI.DrawTexture(r,images[asset],ScaleMode.ScaleAndCrop,true,0,Color.white,0,6);
   }
+  readonly Material rayMaterial=new Material(Resources.Load<Shader>("Design/Ray"));
+  readonly RenderTexture[] rays=new RenderTexture[3];
+  static readonly string[] edges={"F02C08","069E45","0643E9"},cores={"FFB11A","8BFF35","1EDFFF"};
+  protected override void Beam(float x1,float y1,float x2,float y2,int colour,float intensity){
+   if(Event.current.type!=EventType.Repaint||intensity<=.01f)return;
+   float dx=x2-x1,dy=y2-y1,length=Mathf.Sqrt(dx*dx+dy*dy);
+   if(length<.25f)return;
+   if(!rays[colour])rays[colour]=new RenderTexture(384,96,0,RenderTextureFormat.ARGB32);
+   rayMaterial.SetColor("_Edge",Paint(edges[colour]));
+   rayMaterial.SetColor("_Light",Paint(cores[colour]));
+   rayMaterial.SetFloat("_Phase",time);
+   var previous=RenderTexture.active;
+   Graphics.Blit(Texture2D.whiteTexture,rays[colour],rayMaterial);
+   RenderTexture.active=previous;
+   var transform=GUI.matrix;
+   Rotate(Mathf.Atan2(dy,dx)*Mathf.Rad2Deg,x1,y1);
+   GUI.DrawTexture(new Rect(x1-2,y1-19*intensity,length+4,38*intensity),rays[colour]);
+   GUI.matrix=transform;
+  }
   readonly Material skyMaterial=new Material(Resources.Load<Shader>("Design/Sky"));
   RenderTexture sky;
   float skyFrame=-1;
@@ -389,6 +430,19 @@ public sealed class TomeApp : MonoBehaviour {
     if(GUI.Button(new Rect(24,230,165,55),"Cancel",button))rename=null;
     if(GUI.Button(new Rect(211,230,165,55),"Done",button)){rename?.Invoke(input);rename=null;}
    }
+  }
+ }
+}
+
+namespace Tome {
+ public abstract partial class GameScreen {
+  internal void StageBeamCheck(int a,int b){
+   game=new Match(new Library(),43);
+   me.power=a;pip.power=b;
+   play=new Move{colour=0};
+   enemy=new Move{colour=1};
+   time=Time.unscaledTime;
+   Clash();
   }
  }
 }

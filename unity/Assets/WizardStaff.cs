@@ -8,8 +8,9 @@ public sealed class WizardStaff {
     readonly Transform crystal, spiral, glint;
     readonly Transform[] sparks = new Transform[12];
     readonly MeshRenderer facets, trails;
-    readonly Material[][] colours = new Material[4][];
-    readonly Material[][] streaks = new Material[4][];
+    const int Pearl=4;
+    readonly Material[][] colours = new Material[5][];
+    readonly Material[][] streaks = new Material[5][];
     readonly int idle;
     int previous = -1;
 
@@ -245,6 +246,7 @@ public sealed class WizardStaff {
         Palette(1,"048467","2BE990","CBFF94");
         Palette(2,"1158DE","29BFFF","BAF8FF");
         Palette(3,"EF7211","FFBF17","FFF694");
+        Palette(Pearl,"A097C5","E3DCFF","FFF9E9");
         idle=hero?3:2;
         tip=Node(staff,"Focus");
         tip.localPosition=Vector3.up*1.085f;
@@ -267,8 +269,8 @@ public sealed class WizardStaff {
 
     public void Pose(float clock,float charge,float release,int colour) {
         float burst=Mathf.Clamp01(release);
-        float energy=Mathf.Max(charge,burst);
-        int index=energy>.001f?Mathf.Clamp(colour,0,2):idle;
+        float energy=Mathf.Clamp01(charge+burst);
+        int index=energy<=.001f?idle:colour<0?Pearl:Mathf.Clamp(colour,0,2);
         if(index!=previous){
             facets.sharedMaterials=colours[index];
             trails.sharedMaterials=streaks[index];
@@ -276,8 +278,10 @@ public sealed class WizardStaff {
         }
         crystal.localRotation=Quaternion.Euler(0,clock*67+charge*180,0);
         crystal.localScale=Vector3.one*(1+.26f*energy+.022f*Mathf.Sin(clock*4));
-        crystal.localPosition=Vector3.up*(.014f*Mathf.Sin(clock*3)+.041f*charge);
-        float twinkle=Mathf.Pow(.5f+.5f*Mathf.Cos(clock*3+idle),6);
+        // The camera projects tip.position for the beam. Move the socket
+        // itself so the gem, glint, particles and beam never drift apart.
+        tip.localPosition=Vector3.up*(1.085f+.014f*Mathf.Sin(clock*3)*(1-burst)+.041f*charge);
+        float twinkle=Mathf.Pow(.5f+.5f*Mathf.Cos(clock*3+(index==Pearl?0:idle)),6);
         glint.localScale=Vector3.one*(.026f+.087f*twinkle+.079f*energy);
         glint.localRotation=Quaternion.Euler(0,0,clock*49);
         bool active=energy>.01f;
