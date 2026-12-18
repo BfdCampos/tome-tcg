@@ -4,11 +4,23 @@ These are working design notes for the RPG layer. The current build is a solo du
 
 ## The scattered pages
 
-Three peoples lived in harmony. A travelling wizard healed and defended their villages with a single book of spells. The wizard vanished when evil spirits attacked. The leaders pulled the tome in three directions, each trying to claim its magic. The pages scattered across the world.
+The Emberkin, Thornkin and Tidekin lived in peace. A wandering wizard carried a great book of spells from village to village, healing the sick and defending people from monsters. When evil spirits invaded, the wizard vanished. In the chaos, the three leaders each tried to claim the tome. They tore it apart, scattering its pages across the world.
 
-The player recovers pages, learns their spells and grows into a wizard. Only the missing wizard knew how to bind all three colours together. The player needs three separate books.
+## Where the journey begins
 
-The [world notes](../docs/analysis/2026-08-22-design-evolution/06-world-theme-and-naming.md) suggest Tomelings for the species and Emberkin, Thornkin and Tidekin for the three peoples. Names remain provisional. The [later vocabulary notes](../docs/analysis/2026-08-24-proficiency-and-scaling/03-vocabulary-and-keywords.md) explain the three books.
+The first playable zone is open country belonging to none of the three tribes. Its sunny fields are the setting of the current duel. The player's tribal origin is never stated at the outset. Starting here leaves that question open.
+
+**Find the missing wizard.** This is the central quest. The player often thinks about the wizard and the example he set. What happened to him, and where is he now?
+
+**Follow in his footsteps.** Find scattered pages and discover new spells. The player wants to become as powerful as the wizard they remember. Only he knew how to bind all three colours together, so the player needs three separate books.
+
+**Help people along the way.** The spirits are still invading. Travel from place to place, drive the spirits away and rescue people in danger.
+
+## Names
+
+The three tribes are Emberkin, Thornkin and Tidekin. The collective name for the little folk remains open. “Tomelings” has been ruled out. The wizard and the invading spirits have no confirmed proper names yet.
+
+Earlier references include the [world notes](../docs/analysis/2026-08-22-design-evolution/06-world-theme-and-naming.md) and the [three-tome explanation](../docs/analysis/2026-08-24-proficiency-and-scaling/03-vocabulary-and-keywords.md).
 
 ## Exploration
 
