@@ -36,17 +36,23 @@ public abstract partial class GameScreen {
    shield=since<.39f?Meter(before.shield,lowShield,since/.23f):Meter(lowShield,p.shield,(since-.39f)/.2f);
    if(since<.44f)power=before.power;
   }
-  Picture("shadow",x-16,y+3,202,56);
-  Picture("dark",x,y,170,49);
-  T(x+20,y+7,130,17,(own?"You":"Pip")+"    "+power+" Power    "+shield+" Shield",12,own?Gold:"E5BBFF");
-  Box(x+21,y+25,128,14,"291620");
-  if(since>0&&since<.39f&&before.hp>hp)Box(x+21,y+25,128*before.hp/80f,14,"FFAD41");
+  string side=own?"0":"1",accent=own?"FFD260":"D7A4FF";
+  Picture("shadow",x-14,y-4,196,67);
+  Box(x+14,y+6,151,21,own?"925222":"4C2069",10);
+  Box(x+15,y+7,149,19,"2D1A31",9);
+  if(since>0&&since<.39f&&before.hp>hp)Box(x+17,y+9,146*before.hp/80f,15,"FFAD41",8);
   if(hp>0){
-   float w=128*hp/80f;
-   Box(x+21,y+25,w,14,own?"F5A51E":"602195");
-   Box(x+22,y+26,w-1,5,own?"99FFE64C":"99B868FD");
+   float w=146*hp/80f;
+   Box(x+17,y+9,w,15,own?"EA9211":"7627AF",8);
+   Box(x+18,y+10,w-1,6,own?"FFDF51":"AD59EE",4);
   }
-  T(x+22,y+22,126,19,hp+" / 80",13,own&&hp>53?"382019":Paper);
+  Picture("heart"+side,x,y+1,32,31);
+  T(x+39,y+5,98,22,hp+" / 80",14,own&&hp>57?"36200F":Paper);
+  Box(x+41,y+26,90,21,"E32B1A2C",9);
+  Picture("bolt"+side,x+44,y+25,17,22);
+  T(x+61,y+25,23,22,power.ToString(),15,accent,true);
+  Picture("shield"+side,x+86,y+26,18,20);
+  T(x+104,y+25,23,22,shield.ToString(),15,accent,true);
  }
  void Scroll(Mage p,int x,int y,int w,int h,bool all){
   int q=p.Quest;

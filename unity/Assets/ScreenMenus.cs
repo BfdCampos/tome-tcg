@@ -88,8 +88,11 @@ public abstract partial class GameScreen {
             T(50,508,300,24,"Seal blocks a spell. Dampen removes",15,Ink);
             T(50,532,300,24,"potency. Bury returns it to the deck.",15,Ink);
         }
+        Picture("heart0",42,655,22,21);T(66,654,62,24,"Health",15,Ink);
+        Picture("bolt0",151,654,18,23);T(171,654,60,24,"Power",15,Ink);
+        Picture("shield0",261,654,20,23);T(284,654,65,24,"Shield",15,Ink);
         Button(98,594,204,54,offset==0?"Next page":"Previous page",()=>offset=1-offset);
-        if(back=="field")Button(68,658,264,48,"Concede and leave duel",()=>Go("home"));
+        if(back=="field")Button(68,675,264,41,"Concede and leave duel",()=>Go("home"));
         Button(54,716,292,72,back=="home"?"Start duel":"Return to duel",()=>{
             if(back=="home") Start(); else Go(back);
         },true,20);

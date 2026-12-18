@@ -135,6 +135,12 @@ public sealed class TomeApp : MonoBehaviour {
    serif=Resources.Load<Font>("Design/Almendra-Bold");
    body=Resources.Load<Font>("Design/CrimsonText-SemiBold");
    images["glow"]=Radial(true);images["shadow"]=Radial(false);
+   for(int i=0;i<2;i++){
+    int row=i*512;
+    Slice("heart"+i,"status",20,row+28,510,468);
+    Slice("bolt"+i,"status",603,row+4,382,500);
+    Slice("shield"+i,"status",1068,row+5,430,496);
+   }
    Slice("tome0","equipment",60,6,440,504);
    Slice("tome1","equipment",543,6,445,504);
    Slice("tome2","equipment",1024,6,455,504);
