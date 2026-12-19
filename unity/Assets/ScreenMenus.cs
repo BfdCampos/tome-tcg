@@ -4,44 +4,65 @@ namespace Tome {
 public abstract partial class GameScreen {
     const string GuideInk = "61341C";
 
+    protected bool TitlePose=>page=="home";
     void Home(){
         Picture("logo",21,11+1.5f*Wave(1.7f*time),358,143);
-        Picture("shadow",191,292,188,48);
-        Picture("shadow",11,433,215,57);
-        Wizard(false,184,156,202,166,0,0,0,-1,out float px,out float py);
-        Wizard(true,0,262,237,205,0,0,0,-1,out float hx,out float hy);
-        // A few motes lift away from the moving staff tips.
-        for(int i=0;i<10;i++){
+        Picture("shadow",63,425,290,79);
+        // The battle camera is offset toward the weapon. Centre the wizard's feet.
+        Wizard(true,49,156,360,318,0,0,0,-1,out float hx,out float hy);
+        for(int i=0;i<6;i++){
             float t=(time*.39f+i*.317f)%1;
-            float x=(i%2==0?px:hx)+t*(27*Wave(3*t+i*4));
-            float y=(i%2==0?py:hy)-t*(31+7*(i%4));
+            float x=hx+t*(27*Wave(3*t+i*4));
+            float y=hy-t*(38+7*(i%4));
             float r=(4+i%3)*Wave(t*3.14159f);
             if(r<1)continue;
             Picture("glow",x-r,y-r,2*r,2*r);
             Box(x-r*.17f,y-r*.17f,r*.34f,r*.34f,"FFFCDB",1);
         }
-        Button(56,518,288,80,"Duel Pip",Start,true,27);
+        Button(56,518,288,80,"Begin duel",Start,true,27);
         Button(21,612,174,55,"My deck",()=>OpenList(false),false,18);
         Button(205,612,174,55,"Card admin",()=>OpenList(true),false,18);
         Button(112,687,176,51,"How to play",()=>{back="home";Go("help");},false,16);
     }
 
-    protected virtual void QuestPreview(int questId){}
     readonly float[] dealLift=new float[3];
     float lastDealFrame;
     void Opening(){
-        Button(10,14,77,44,"Back",()=>Go("home"));
-        T(91,8,218,56,"Choose a quest",25,Ink,true);
-        for(int i=0;i<3;i++){
-            int slot=i;
-            Button(12+126*i,81,124,54,QuestBook.Get(me.quests[i]).title,()=>quest=slot,quest==i,14);
+        float age=time-started;
+        float focus=EaseBook((age-OfferAt)/(ReadyAt-OfferAt));
+        BattleScene(false);
+        Pile(18,12,pip);
+        Row(pip);
+        RivalHand();
+        Row(me);
+        Pile(336,431+PlayerDrop,me);
+        if(focus>0){
+            BookFocus(focus);
+            Box(0,-Inset,400,CanvasHeight,OpeningWash[(int)(focus*8)],0);
+            PickScroll(focus);
+            AwardOpacity(focus);
+            T(61,4,278,48,"Choose a quest",24,Ink,true);
+            T(0,438,400,43,"Tap pages to redraw",17,Ink);
+            AwardOpacity(1);
         }
-        QuestPreview(me.quests[quest]);
-        T(0,427,400,43,"Tap pages to redraw",21,Ink,true);
         float blend=lastDealFrame<started?1:1-(float)Math.Exp(-18*(time-lastDealFrame));
         lastDealFrame=time;
         for(int i=0;i<3;i++){
             var s=me.hand[i];
+            if(focus<1){
+                float arc=(i-1)*.72f;
+                float cx=200+(i-1)*(90+35*focus);
+                float cy=714+14*arc*arc;
+                if(focus==0)DealPage(s,i,DrawProgress(me,s),cx,cy,arc*10);
+                else{
+                    cy+=(581.5f-cy)*focus;
+                    float angle=arc*10*(1-focus);
+                    Rotate(angle,cx,cy);
+                    Face(s,cx,cy,98+24*focus,134+29*focus);
+                    Rotate(-angle,cx,cy);
+                }
+                continue;
+            }
             int x=14+i*125;
             bool redraw=swap.Contains(s);
             bool over=mouseX>=x&&mouseX<x+124&&mouseY>=474&&mouseY<687;
@@ -64,12 +85,15 @@ public abstract partial class GameScreen {
             }
             Tap(x,474,124,213,()=>{if(!swap.Add(s))swap.Remove(s);});
         }
-        Button(72,710,256,72,"Begin duel",()=>{
+        if(age<ReadyAt){action=null;return;}
+        Button(10,7,66,42,"Back",()=>Go("home"));
+        Button(88,710,224,72,"Ready",()=>{
             game.Open(me,quest,swap);
             game.Open(pip,0,Array.Empty<Spell>());
             Next();
         },true,22);
     }
+    static readonly string[] OpeningWash={"00ECF7FF","0CECF7FF","18ECF7FF","24ECF7FF","30ECF7FF","3CECF7FF","48ECF7FF","54ECF7FF","60ECF7FF"};
 
     // The board remains live behind the sheet. The examples use only local
     // animation state and never write to either player's hand, tomes or move.

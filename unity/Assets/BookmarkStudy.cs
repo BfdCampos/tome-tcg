@@ -70,7 +70,7 @@ public abstract partial class GameScreen {
         pointerDown=hold;
     }
     // Stage a last objective and a rival's first objective in the same clash.
-    public void AwardSample(){
+    public void AwardSample(bool both=false){
         priorMatch=game;
         priorPlay=play;
         priorEnemy=enemy;
@@ -80,6 +80,7 @@ public abstract partial class GameScreen {
         me.step=2;
         me.wins=3;
         pip.Gain(3);
+        if(both){pip.hp=17;pip.step=2;}
         var ward=me.hand[0]=new Spell{card=Card.Starter().Find(c=>c.name=="Flame Ward")};
         var rain=pip.hand[0]=new Spell{card=BookmarkSamples.Pages[6].Copy()};
         play=new Move{prepare=ward,cast=ward,colour=0,into=0};

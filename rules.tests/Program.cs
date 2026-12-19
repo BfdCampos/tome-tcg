@@ -81,6 +81,71 @@ Test((study.history.Single().player.questPower,study.history.Single().player.que
 Test(study.player.power==10&&study.bot.Top(1)==null);
 CheckQuestRecord(study.history.Single().bot,-1,0,-1,0,false,false);
 Console.WriteLine("Quest history tracks task progress, completion, abandonment and non-power rewards.");
+// A global turn milestone pays out before anyone chooses the move for that
+// turn. A duration objective starts its own clock when the objective appears.
+var survive=QuestTask.SurviveTurns(3,4);
+Test(survive.atTurnStart&&survive.power==4);
+var milestone=Duel();
+foreach(var side in new[]{milestone.player,milestone.bot}){
+ side.quests.Add(4);
+ Test(side.objectiveTurn==1&&!survive.completed(side,hit,0,3)&&survive.completed(side,hit,0,4));
+}
+milestone.Resolve(hit,hit);
+milestone.BeginClash(hit,hit);
+Test(milestone.turn==2&&milestone.player.power==10&&milestone.bot.power==10);
+Test(milestone.history.All(r=>!r.player.Awarded&&!r.bot.Awarded));
+milestone.FinishClash();
+milestone.FinishClash();
+Test(milestone.turn==3&&milestone.history.Count==2);
+foreach(var side in new[]{milestone.player,milestone.bot}){
+ Test(side.step==1&&side.power==12&&side.objectiveTurn==3);
+ Test(!survive.completed(side,hit,0,5)&&survive.completed(side,hit,0,6));
+}
+var reached=milestone.history.Last();
+foreach(var record in new[]{reached.player,reached.bot}){
+ CheckQuestRecord(record,4,0,4,1,true,false);
+ Test(record.questPower==2&&record.powerAfter==12);
+}
+Test(reached.turn==2&&reached.events.Count(e=>e.Contains("Reach turn 3"))==2);
+milestone.Resolve(hit,hit);
+Test(milestone.history.Last().player.attack==12&&milestone.history.Last().bot.attack==12);
+Test(milestone.history.Last().player.questPower==0&&milestone.history.Last().bot.questPower==0);
+Test(milestone.history.SelectMany(r=>r.events).Count(e=>e.Contains("Reach turn 3"))==2);
+
+foreach(bool abandon in new[]{false,true}){
+ var late=Duel();
+ foreach(var side in new[]{late.player,late.bot}){
+  side.quests.AddRange(new[]{abandon?0:1,4});
+  // The seventh tie reduces 17 HP to 10, finishing Trial by Fire for both.
+  if(!abandon){side.hp=17;side.step=2;}
+ }
+ for(int i=1;i<7;i++)late.Resolve(hit,hit);
+ Test(late.turn==7&&late.player.power==10&&late.bot.power==10);
+ var choice=new Move{colour=0,abandon=abandon};
+ late.BeginClash(choice,choice);
+ Test(late.player.power==10&&late.bot.power==10);
+ late.FinishClash();
+ late.FinishClash();
+ int expected=abandon?12:17;
+ Test(late.turn==8&&late.history.Count==7);
+ foreach(var side in new[]{late.player,late.bot}){
+  Test(side.Quest==4&&side.step==1&&side.power==expected&&side.objectiveTurn==8);
+  Test(!survive.completed(side,hit,0,10)&&survive.completed(side,hit,0,11));
+ }
+ var seventh=late.history.Last();
+ foreach(var record in new[]{seventh.player,seventh.bot}){
+  CheckQuestRecord(record,abandon?4:1,abandon?0:2,4,1,true,!abandon);
+  Test(record.powerAfter==expected&&record.questPower==expected-10);
+ }
+ Test(seventh.turn==7&&seventh.events.SequenceEqual(late.events));
+ foreach(string name in new[]{"You","Pip"})
+  Test(seventh.events.Count(e=>e.StartsWith(name)&&e.Contains("Reach turn 3"))==1);
+ late.Resolve(hit,hit);
+ Test(late.history.Last().player.attack==expected&&late.history.Last().bot.attack==expected);
+ Test(late.player.power==expected&&late.bot.power==expected);
+ Test(late.history.SelectMany(r=>r.events).Count(e=>e.Contains("Reach turn 3"))==2);
+}
+Console.WriteLine("Turn milestones pay before move selection, including late quest completion and abandonment.");
 p.Gain(25);Test(p.shield==20);
 g.Resolve(miss,hit);Test(p.hp==80&&p.shield==10);
 Test(p.absorbed==10&&p.lost==0&&g.events.Single().EndsWith("You blocked 10 with shield"));
@@ -272,6 +337,7 @@ class TestScreen:GameScreen {
  readonly System.Collections.Generic.List<(int x,int count,float alpha)> counters=new();
  readonly System.Collections.Generic.List<(int effect,string[] lines)> pageRules=new();
  readonly System.Collections.Generic.List<string> cardTitles=new();
+ readonly System.Collections.Generic.List<Card> printedCards=new();
  readonly System.Collections.Generic.List<(string front,string back,float progress,int direction)> turns=new();
  protected override void TurningPage(Card front,int frontColour,Card back,int backColour,
     float spineX,float y,float width,float h,float progress,int direction){
@@ -283,7 +349,16 @@ class TestScreen:GameScreen {
  }
  readonly System.Collections.Generic.List<(int slot,float cx,float cy,float width,float reveal,float facing,float extension,bool abandoning,int quest,int step,float strike)> scrolls=new();
  readonly System.Collections.Generic.List<bool> questCues=new();
+ readonly System.Collections.Generic.List<(int slot,int quest,int step,float progress)> burns=new();
+ protected override void BurnScroll(int slot,float cx,float cy,float width,int quest,int step,float progress){
+  if(slot is <0 or >1||!float.IsFinite(cx+cy+width+progress)||width<=0||progress<0||progress>1)
+   throw new Exception("Invalid burning quest pose");
+  burns.Add((slot,quest,step,progress));
+ }
  protected override void QuestCue(bool complete)=>questCues.Add(complete);
+ readonly System.Collections.Generic.List<(bool rival,bool complete)> celebrations=new();
+ protected override void Ascension(float age,bool complete)=>celebrations.Add((false,complete));
+ protected override void RivalAscension(float age,bool complete)=>celebrations.Add((true,complete));
  readonly System.Collections.Generic.List<(float x,float y,float size,float angle,float tilt,bool rival,int printed)> leaves=new();
  readonly System.Collections.Generic.List<(int colour,bool rival)> magic=new();
  float castStrength;
@@ -323,11 +398,14 @@ class TestScreen:GameScreen {
  }
  protected override void ScrollPaper(int slot,float cx,float cy,float width,float reveal,float facing,
                                      int quest,int step,bool abandoning,float extension,float strike=0){
-  if(slot is <0 or >1||!float.IsFinite(facing)||!float.IsFinite(reveal)||reveal< -1||reveal>1||
+  if(slot<0||slot>(TestScreenName=="open"?4:1)||!float.IsFinite(facing)||!float.IsFinite(reveal)||reveal< -1||reveal>1||
      !float.IsFinite(strike)||strike<0||strike>1||
      !float.IsFinite(extension)||extension<0||extension>1)
    throw new Exception("Invalid scroll pose");
-  if(TestQuest(slot)!=(quest,step)){
+  if(slot>=2){
+   if(TestMatch.player.quests[slot-2]!=quest||step!=0)
+    throw new Exception("Opening scroll shows the wrong quest");
+  }else if(TestQuest(slot)!=(quest,step)){
    var last=TestHistory.LastOrDefault();
    var prior=slot==0?last?.player:last?.bot;
    if(prior==null||!prior.Awarded||prior.questBefore!=quest||step<prior.stepBefore||
@@ -358,11 +436,15 @@ class TestScreen:GameScreen {
   if(c=="95100919"||((TestScreenName is "field" or "book")&&w>=400&&h>=CanvasHeight))
    throw new Exception("Full-screen tint obscured the tome backdrop");
  }
- int rivalBacks;
+ int rivalBacks,drawBacks;
  float rivalBackWidth;
  protected override void SpellPage(string art,int colour,int mask,float x,float y,float w,float h){
   if(art==null){
-   if(y>=20||mask!=0||colour!=rivalBacks%3)throw new Exception("Opponent card back disclosed a spell profile");
+   if(y>400&&TestScreenName is "open" or "field"){
+    drawBacks++;
+    return;
+   }
+   if(y>=100||mask!=0||colour<0||colour>2)throw new Exception("Opponent card back disclosed a spell profile");
    rivalBackWidth=w;
    rivalBacks++;
    return;
@@ -392,6 +474,7 @@ class TestScreen:GameScreen {
    badges.Add((index,bx,by,bw,bh,tone,value));
   });
   cardTitles.Add(card.name);
+  printedCards.Add(card);
   pageRules.Add((effect,rules));
   ribbons.Add((card.art,card.FirstColour,card.BookmarkMask));
   infusions.Add((card.art,infusion,infusionStrength));
@@ -408,7 +491,10 @@ class TestScreen:GameScreen {
   base.PileNumber(x,y,count,alpha);
  }
  void Press(float x,float y,float elapsed=2){
-  rivalBacks=0;
+  rivalBacks=drawBacks=0;
+  celebrations.Clear();
+  burns.Clear();
+  printedCards.Clear();
   timerWidth=0;
   castStrength=0;
   bookFocus=0;
@@ -604,7 +690,7 @@ class TestScreen:GameScreen {
  void CheckReturning(Spell spell,float elapsed){
   Point(-1,-1,elapsed);
   var printed=cardTitles.Zip(pages).ToArray();
-  var moving=printed.Where(p=>p.Second.w>48&&p.Second.w<98).ToArray();
+  var moving=printed.Where((p,i)=>printedCards[i]==spell.card&&p.Second.w>48&&p.Second.w<98).ToArray();
   // A draw may supply an identical card after Gale. Count all copies,
   // including the moving sheet, and require just one to be in flight.
   if(moving.Length!=1||moving[0].First!=spell.card.name||printed.Length!=TestMatch.player.hand.Count||
@@ -625,7 +711,7 @@ class TestScreen:GameScreen {
  void CheckLargeHands(){
   foreach(int count in new[]{7,13}){
    DealTestHand(count);
-   Point(-1,-1,.3f);
+   Point(-1,-1,3.1f); // This synthetic hand deals up to thirteen cards at once.
    var slots=pages.OrderBy(p=>p.x).ToArray();
    var names=cardTitles.ToArray();
    if(slots.Length!=count)throw new Exception("Not all hand cards rendered");
@@ -885,9 +971,14 @@ class TestScreen:GameScreen {
    else Press(200,CastY,.01f);
    if(TestScreenName!="field")throw new Exception("Expected return to field after "+exit);
    Inspect(true);
+   Press(-1,-1,.55f);
+   if(celebrations.Count!=2||!celebrations.Contains((false,false))||!celebrations.Contains((true,true))||
+      scrolls.Count(s=>s.strike>=.99f)!=2||labels.Count(l=>l.text=="Quest complete")!=1)
+    throw new Exception("Both simultaneous rewards need feedback, with completion only on Pip's side");
    Press(-1,-1,3);
    Inspect(true);
-   if(!questCues.SequenceEqual(new[]{false}))throw new Exception("Expected exactly one task cue");
+   if(!questCues.SequenceEqual(new[]{true})||celebrations.Count!=0)
+    throw new Exception("Simultaneous rewards must play one completion cue and settle");
   }
   Console.WriteLine("Quest stats, log and next draw wait for Skip or recap timeout and settle once.");
  }
@@ -949,12 +1040,38 @@ class TestScreen:GameScreen {
   Console.WriteLine("Shield consumption, healing, spell and quest gains have distinct signed readouts.");
  }
  void CheckQuestRewards(){
+  // Start at .85s, when the crossed-out final objective has rolled shut.
+  void CheckBurn(int slot){
+   var closed=burns.Single();
+   if(closed.slot!=slot||closed.quest!=0||closed.step!=2||closed.progress!=0)
+    throw new Exception("Completed quest must roll shut before burning");
+   Press(-1,-1,.28f);
+   var first=burns.Single();
+   Press(-1,-1,.30f);
+   var last=burns.Single();
+   if(first.slot!=slot||first.quest!=0||first.step!=2||first.progress<=0||
+      last.slot!=slot||last.quest!=0||last.progress<=first.progress||last.progress>=1)
+    throw new Exception("Wrong scroll or stalled burn after the last task");
+   Press(-1,-1,.34f);
+   var rolled=scrolls.Single(s=>s.slot==slot);
+   if(burns.Count!=0||rolled.quest!=1||rolled.step!=0||rolled.reveal>=0)
+    throw new Exception("The replacement quest should arrive rolled up");
+   Press(-1,-1,.50f);
+   var opened=scrolls.Single(s=>s.slot==slot);
+   if(opened.quest!=1||opened.reveal<.9f||opened.strike!=0)
+    throw new Exception("The new quest did not unroll");
+   Press(-1,-1,.45f);
+   var settled=scrolls.Single(s=>s.slot==slot);
+   if(settled.quest!=1||settled.reveal!=0||settled.step!=0||burns.Count!=0)
+    throw new Exception("Replacement scroll did not settle into the board");
+  }
   void Earn(bool complete,bool final,bool rival=false){
    SetUpCastChoice();
    GiveFirstBlood(rival,complete);
+   if(rival)SetEnemyPower(0); // Red wins the final First Blood objective.
    if(final)SetLethalHealth();
    questCues.Clear();
-   Press(80,TomeY);
+   Press(rival?200:80,TomeY);
    Press(200,610,.45f);
    Press(200,CastY);
    Press(-1,-1,.15f);
@@ -974,15 +1091,28 @@ class TestScreen:GameScreen {
   Press(-1,-1,.29f);
   if(scrolls.Single(s=>s.slot==0).reveal>-.99f)
    throw new Exception("Reward scroll did not roll shut before changing objectives");
-  Press(-1,-1,1.6f);
+  Press(-1,-1,.40f);
+  if(burns.Count!=0)throw new Exception("Intermediate task destroyed the quest scroll");
+  Press(-1,-1,1.2f);
   if(HasChange("bolt0","+2"))throw new Exception("Quest readout failed to fade");
   var next=scrolls.Single(s=>s.slot==0);
   if(next.step!=1||next.strike!=0||!questCues.SequenceEqual(new[]{false}))
    throw new Exception("Expected one task cue and a fresh second objective");
-  Earn(false,false,true);
-  Press(-1,-1,2);
-  if(!TestHistory.Single().bot.Awarded||questCues.Count!=0)
-   throw new Exception("Pip's task must not play a player reward cue");
+  foreach(bool complete in new[]{false,true})
+  foreach(bool final in new[]{false,true}){
+   Earn(complete,final,true);
+   Press(-1,-1,.50f);
+   var rival=TestHistory.Single().bot;
+   if(!rival.Awarded||rival.Completed!=complete||!celebrations.SequenceEqual(new[]{(true,complete)})||
+      scrolls.Single(s=>s.slot==1).strike<.99f||labels.Count(l=>l.text=="Quest complete")!=(complete?1:0))
+    throw new Exception("Pip's task needs its own effect, strike and completion label");
+   if(complete&&!final){
+    Press(-1,-1,.30f);
+    CheckBurn(1);
+   }else Press(-1,-1,2);
+   if(!questCues.SequenceEqual(new[]{complete})||celebrations.Count!=0)
+    throw new Exception("Pip's task should play one cue and settle");
+  }
   foreach(bool final in new[]{false,true}){
    Earn(true,final);
    Press(-1,-1,.30f); // Earn has already shown the first 50 ms.
@@ -1001,15 +1131,14 @@ class TestScreen:GameScreen {
     if(MeterReading(true)!=10)throw new Exception("Power rose before the reward announcement");
     Press(-1,-1,.50f);
     if(MeterReading(true) is <11 or >14)throw new Exception("Power did not animate through intermediate values");
-    Press(-1,-1,.85f);
+    CheckBurn(0);
     if(MeterReading(true)!=15)throw new Exception("Power did not settle at 15");
-    Press(-1,-1,.80f);
     if(HasChange("bolt0","+5")||MeterReading(true)!=15)
      throw new Exception("The power reward should fade, leaving the updated meter");
    }
    if(!questCues.SequenceEqual(new[]{true}))throw new Exception("Expected one quest completion cue");
   }
-  Console.WriteLine("Quest strike, roll-up and player-only reward cues passed.");
+  Console.WriteLine("Quest strike, roll-up, both players' reward effects and shared cues passed.");
  }
  void CheckSkip(){
   void StartAttack(bool final,int opponent=1){
@@ -1159,22 +1288,72 @@ class TestScreen:GameScreen {
     if(allowed)CancelLearn();
     VerifyFace();
    }
-   if(mask==0||mask==7||mask==5){
-    Press(200,HandY);
-    int initial=TestMove.into;
-    Press(300,764+PlayerDrop-5);
-    if(TestMove.into!=initial)throw new Exception("Colour switch intercepted a tap above the button");
-    for(int i=0;i<(mask==5?2:3);i++){
-     int expected=card.NextColour(TestMove.into);
-     Press(300,CastY);CheckEngravings(true);
-     if(TestMove.into!=expected||ReadyToCast)throw new Exception("Colour switch changed the wrong profile");
-    }
-    if(TestMove.into!=initial)throw new Exception("Colour switch failed to wrap");
+   Press(200,HandY);
+   CheckEngravings(true);
+   Press(300,CastY); // No attack yet, and no secondary colour switch.
+   if(TestMove.into!=card.FirstColour||TestScreenName!="field"||OnCast(300,CastY))
+    throw new Exception("Empty Cast area changed the pending page");
+   int choices=Enumerable.Range(0,3).Count(card.CanLearn);
+   for(int i=0;choices>1&&i<choices;i++){
+    int source=TestMove.into,expected=card.NextColour(source);
+    int x=80+120*expected;
+    Grab(115+120*source,TomeY-9);
+    DragTo(x,TomeY);
+    Point(x,TomeY,.14f);
+    VerifyFace();
+    if(!Drop(x,TomeY))throw new Exception("Loose-page drag fell through to the cover");
+    CheckEngravings(true);
+    if(TestMove.prepare!=TestHandPage||TestMove.into!=expected||ReadyToCast||TestHistory.Count!=0)
+     throw new Exception("Loose page did not move to its matching tome");
    }
+   if(TestMove.into!=card.FirstColour)throw new Exception("Loose page lost its starting profile");
+   if(choices<3){
+    int blocked=Enumerable.Range(0,3).First(c=>!card.CanLearn(c));
+    Grab(115+120*TestMove.into,TomeY-9);
+    DragTo(80+120*blocked,TomeY);
+    if(!Drop(80+120*blocked,TomeY)||TestMove.into!=card.FirstColour||TestMove.prepare!=TestHandPage)
+     throw new Exception("Dropping onto an incompatible tome removed or changed the pending page");
+    CheckEngravings(true);
+   }
+   Grab(115+120*TestMove.into,TomeY-9);
+   DragTo(200,HandY);
+   if(!Drop(200,HandY)||TestMove.prepare!=null)throw new Exception("Dragging back into the fan did not cancel learning");
+   Point(-1,-1,.5f);
+   CheckFan();
+   Press(200,HandY);
+   Press(80,TomeY);
+   Press(200,610,.45f);
+   Point(-1,-1,.45f);
+   if(!ReadyToCast||!OnCast(56,CastY)||!OnCast(343,CastY)||OnCast(55,CastY)||OnCast(344,CastY))
+    throw new Exception("Cast bounds changed for bookmark mask "+mask);
+   Press(300,CastY);
+   if(TestScreenName!="clash"||TestHistory.Single().player.into!=card.FirstColour)
+    throw new Exception("Right side of Cast did not commit the selected page");
   }
   Console.WriteLine("Zero/three-bookmark creation, all eight masks, colour legality and stable badge order passed.");
  }
  void CheckCastPreview(){
+  foreach(int school in new[]{0,2}){
+   DealTestHand(3);
+   int x=80+120*school;
+   Point(-1,-1,.4f);
+   Point(x,TomeY,.02f);
+   Point(x,TomeY,.45f);
+   void CheckOption(){
+    if(TestScreenName!="field"||!pictures.Any(p=>p.asset=="open"+school)||
+       !labels.Any(l=>l.text=="No spell"&&Math.Abs(l.y-610)<31)||ReadyToCast)
+     throw new Exception("Hover lost the No spell option for empty tome "+school);
+   }
+   CheckOption();
+   Point((x+200)/2,TomeY+25,.05f);
+   Point(200,610,.08f);
+   CheckOption();
+   Point(200,610,.06f,true);
+   Point(-1,-1,.42f);
+   if(TestScreenName!="field"||!ReadyToCast||TestMove.colour!=school||
+      TestMove.cast!=null||TestMove.prepare!=null||TestHistory.Count!=0)
+    throw new Exception("Hover No spell must select the original tome without committing");
+  }
   foreach(int school in new[]{0,1,2}){
    SetUpCastChoice();
    Point(200,CastY,.3f);
@@ -1827,10 +2006,10 @@ class TestScreen:GameScreen {
   Unchanged();
   TapExpect(355,43,"Resume");
   TapExpect(200,502,"Concede?");
-  TapExpect(262,439,"Duel Pip");
+  TapExpect(262,439,"Begin duel");
   if(TestScreenName!="home")throw new Exception("Concede should return to home");
   TapExpect(200,718,"Learn a page");
-  TapExpect(127,554,"Duel Pip");
+  TapExpect(127,554,"Begin duel");
   Console.WriteLine("Guide, menu, audio toggle, concede confirmation and preserved choices passed.");
  }
  void CheckCollectionScroll(bool admin){
@@ -1873,6 +2052,102 @@ class TestScreen:GameScreen {
    throw new Exception("Scrolling changed the incomplete deck");
   Console.WriteLine($"{TestScreenName} wheel, drag, cancellation and end-of-list selection passed.");
  }
+ void CheckDraw(int count){
+  if(drawBacks!=1||counters.Count!=1||counters[0].x!=336||counters[0].count!=count||counters[0].alpha<=0)
+   throw new Exception($"Expected one face-down draw and player deck count {count}, got {drawBacks} backs and {string.Join(", ",counters)}");
+ }
+ void CheckOpening(bool redraw){
+  if(TestScreenName!="open"||TestHistory.Count!=0)throw new Exception("Expected a fresh opening deal");
+  var hero=TestMatch.player;
+  var original=hero.hand.ToArray();
+  var deck=hero.deck.ToArray();
+  if(original.Length!=3||deck.Length!=10)throw new Exception("Wrong initial deal");
+  float start=clock;
+  void At(float age)=>Point(-1,-1,start+age-clock);
+  At(.4f);
+  if(drawBacks!=0||pages.Count!=0||wizards.Count!=2)throw new Exception("Expected the empty board before dealing");
+  At(.7f);
+  if(drawBacks!=0||counters.Count!=1||counters[0].count!=13)
+   throw new Exception("The first draw must start from a full deck");
+  for(int i=0;i<3;i++){
+   At(.89f+.28f*i);
+   CheckDraw(12-i);
+   if(!cardTitles.SequenceEqual(original.Take(i).Select(s=>s.card.name)))
+    throw new Exception("Opening pages appeared out of order or before turning face up");
+  }
+  Press(154,756,start+1.98f-clock);
+  if(TestScreenName!="open")throw new Exception("Ready accepted input during the opening animation");
+  At(2.25f);
+  void Focus(int slot){
+   var choices=scrolls.Where(s=>s.slot>=2).ToArray();
+   if(choices.Length!=3||choices.Count(s=>s.extension==1)!=1||
+      !choices.Any(s=>s.slot==slot+2&&s.extension==1))
+    throw new Exception($"Quest {slot} did not move to the front");
+  }
+  Focus(0);
+  if(!labels.Any(l=>l.text=="Ready")||!cardTitles.SequenceEqual(original.Select(s=>s.card.name))||
+     !hero.hand.SequenceEqual(original)||!hero.deck.SequenceEqual(deck))
+   throw new Exception("Opening animation changed the dealt cards or failed to show Ready");
+  if(redraw){
+   Press(317,101,.05f);
+   At(2.8f);
+   Focus(1);
+   Press(83,101,.05f);
+   Point(-1,-1,.5f);
+   Focus(0);
+   Grab(280,275);
+   DragTo(135,275);
+   if(!Drop(135,275))throw new Exception("Quest swipe fell through to a tap");
+   Point(-1,-1,.5f);
+   Focus(1);
+   Press(75,575,.05f);
+   Press(200,575,.05f);
+   Press(200,575,.05f); // Change our mind about the second page.
+  }
+  int chosen=hero.quests[redraw?1:0];
+  Press(154,756,.1f);
+  if(TestScreenName!="field"||TestTurn!=1||hero.Quest!=chosen||hero.deck.Count!=9||
+     TestMatch.bot.deck.Count!=9||TestMatch.bot.hand.Count!=4||hero.hand.Count!=4||
+     !hero.hand.Take(3).SequenceEqual(redraw?original.Skip(1).Append(deck[0]):original))
+   throw new Exception("Ready did not keep the selected quest, redraw and draw the fourth page exactly once");
+  Point(-1,-1,.26f);
+  CheckDraw(9);
+  if(redraw){
+   Point(-1,-1,.19f);
+   CheckDraw(9); // The replaced page goes back into the deck before the normal draw.
+  }
+  Point(-1,-1,1.4f);
+  CheckFan();
+ }
+ void CheckNextDraw(){
+  SetUpCastChoice();
+  var hero=TestMatch.player;
+  var next=hero.deck[0];
+  int count=hero.deck.Count;
+  Press(80,TomeY);
+  Press(200,610,.45f);
+  Press(200,CastY);
+  Press(200,CastY,.15f);
+  Point(-1,-1,.08f);
+  CheckDraw(count-1);
+  if(TestTurn!=2||hero.hand.Last()!=next||hero.deck.Count!=count-1)
+   throw new Exception("Turn two did not draw the actual top card");
+  Point(-1,-1,.45f);
+  CheckFan();
+  Point(-1,-1,1.1f);
+  if(counters.Count!=0||drawBacks!=0||hero.hand.Count!=5)
+   throw new Exception("Next-turn draw did not settle once and clear the deck counter");
+  hero.deck.Clear();
+  SetEnemyPower(1);
+  Press(80,TomeY);
+  Press(200,610,.45f);
+  Press(200,CastY);
+  Press(200,CastY,.15f);
+  Point(-1,-1,.08f);
+  if(TestTurn!=3||hero.hand.Count!=5||drawBacks!=0||counters.Count!=0)
+   throw new Exception("Empty deck produced a phantom draw");
+  Console.WriteLine("Opening draw sequence, quest selection, redraw, Ready and next-turn deck counters passed.");
+ }
  public void Run(){
   artwork=new[]{"hex","fire"};
   Press(281,635); Press(200,754); Press(179,254); Press(200,753);
@@ -1891,7 +2166,8 @@ class TestScreen:GameScreen {
   var loaded=new Match(lib,23).player;
   var spell=loaded.deck.Concat(loaded.hand).Single(s=>s.card.name=="Moonlight");
   if(spell.card.Value(0)!=6||spell.card.Skill(0)!=1)throw new Exception("Saved spell in match");
-  Press(173,567);Press(154,756);
+  Press(173,567);
+  CheckOpening(true);
   CheckField();
   CheckHover();
   CheckQuestControls();
@@ -1906,6 +2182,7 @@ class TestScreen:GameScreen {
     if(i==0)Press(-1,-1,.1f); // Back restored a full 2.4 seconds, now elapsed.
     else Press(201,777,.01f);
     if(TestScreenName!="field")throw new Exception("Recap did not resume after closing the battle log");
+    Point(-1,-1,.65f); // A filter and the turn draw can launch in sequence.
    }
   }
   if(!Finished)throw new Exception("Duel");
@@ -1913,7 +2190,7 @@ class TestScreen:GameScreen {
   if(TestScreenName!="result"||!labels.Any(l=>l.text=="Rematch"))
    throw new Exception("Final result advanced automatically or on a background tap");
   Press(280,763);
-  Press(154,756);
+  CheckOpening(false);
   if(TestHistory.Count!=0)throw new Exception("Rematch retained battle log entries");
   CheckEngravings(true);
   PopulateTestTomes();
@@ -1922,6 +2199,7 @@ class TestScreen:GameScreen {
   CheckEngravings();
   Console.WriteLine("Committed spell counts, signed preview slips, hidden rival backs, log and rematch passed.");
   Console.WriteLine("Create, deck swap, and duel via screen controls passed.");
+  CheckNextDraw();
   CheckDeliberateCast();
   CheckCastPreview();
   CheckRecapTiming();

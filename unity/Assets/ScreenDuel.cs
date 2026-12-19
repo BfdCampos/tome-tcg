@@ -20,13 +20,17 @@ public abstract partial class GameScreen {
  void Pile(int x,int y,Mage owner){
   int count=owner.deck.Count;
   bool mine=owner==me;
+  float transient=DealCount(owner,ref count);
   if(count>0){
    Picture("shadow",x-8,y+(mine?10:24),62,mine?44:54);
-   PageStack(owner.deck[0].finish,x+(mine?4:0),y-(mine?9:0),mine?38:46,mine?54:65);
+   var finish=owner.deck.Count>0?owner.deck[0].finish:owner.draws[0].page.finish;
+   PageStack(finish,x+(mine?4:0),y-(mine?9:0),mine?38:46,mine?54:65);
   }
+  if(mine&&transient>0&&shownPile!=owner)PileNumber(x,y,count,transient);
+  if(OpeningBoard)return;
   Tap(x-3,y-(mine?11:3),52,mine?59:71,()=>{shownPile=owner;pileTapped=time;});
   if(owner!=shownPile)return;
-  float fade=Unit((pileTapped+2.4f-time)/.6f);
+  float fade=Math.Max(mine?transient:0,Unit((pileTapped+2.4f-time)/.6f));
   if(fade>0)PileNumber(x,y,count,fade);
  }
  protected virtual void PileNumber(int x,int y,int count,float alpha){
@@ -221,6 +225,11 @@ public abstract partial class GameScreen {
    float arc=offset/56;
    float cx=200+offset,cy=-Inset+14+2*k-5*arc*arc;
    float angle=-13*arc;
+   float dealt=EaseBook(DrawProgress(pip,pip.hand[i]));
+   if(dealt<=0)continue;
+   cx=41+(cx-41)*dealt;
+   cy=44+(cy-44)*dealt+16*Wave(dealt*3.14159f);
+   angle=angle*dealt+12*Wave(dealt*3.14159f);
    Rotate(angle,cx,cy);
    Picture("shadow",cx-width*.64f,cy+5,width*1.28f,25);
    SpellPage(null,i%3,0,cx-width*.5f,cy-height*.5f,width,height);
@@ -257,8 +266,7 @@ public abstract partial class GameScreen {
   Scroll(pip,23,132,127,83);
   Scroll(me,247,329+PlayerDrop,131,86);
   if(page=="field"&&reward!=null){
-   if(reward.player.Awarded&&time-rewardAt<1.8f)
-    Ascension(time-rewardAt,reward.player.Completed);
+   AwardLights(time-rewardAt);
    RewardChanges(reward.player,true,time-rewardAt,false);
    RewardChanges(reward.bot,false,time-rewardAt,false);
   }
@@ -281,28 +289,10 @@ public abstract partial class GameScreen {
  }
  void Field(){
   DrawBoard();
-  if(play.prepare!=null&&play.prepare.card.NextColour(play.into)!=play.into){
-   var d=play.prepare.card;
-   int other=d.NextColour(play.into);
-   // Cycle only through the tomes that can learn this page.
-   Box(279,766+PlayerDrop,46,46,"BDDCAB56",23);
-   Box(281,768+PlayerDrop,42,42,tone[other],21);
-   Box(283,770+PlayerDrop,38,16,"28FFFFFF",9);
-   for(int j=0;j<2;j++){
-    Rotate(180*j,302,789+PlayerDrop);
-    Box(291,784+PlayerDrop,22,2,Paper,1);
-    Rotate(45,313,785+PlayerDrop);
-    Box(304,784+PlayerDrop,10,2,Paper,1);
-    Rotate(-45,313,785+PlayerDrop);
-    Rotate(-180*j,302,789+PlayerDrop);
-   }
-   Tap(277,764+PlayerDrop,51,51,()=>Prepare(play.prepare,other));
-  }
   if(!me.Legal(play,game.turn))castSchool=-1;
   else{
-   CastBounds(out int left,out int width);
    int total=game.PreviewAttack(me,play.cast,play.colour,play);
-   CastButton(left,width,total);
+   CastButton(CastLeft,CastWidth,total);
    if(dragged==null){
     float x=SlotX(play.colour)-25;
     Picture("glow",x-21,448+PlayerDrop,42,42);
@@ -311,15 +301,10 @@ public abstract partial class GameScreen {
   }
   FloatingPage();
  }
- void CastBounds(out int left,out int width){
-  bool switchable=play.prepare!=null&&play.prepare.card.NextColour(play.into)!=play.into;
-  left=switchable?19:56;
-  width=switchable?256:288;
- }
+ const int CastLeft=56,CastWidth=288;
  protected bool OnCast(float x,float y){
   if(page!="field"||!me.Legal(play,game.turn))return false;
-  CastBounds(out int left,out int width);
-  return x>=left&&x<left+width&&y>=762+PlayerDrop&&y<815+PlayerDrop;
+  return x>=CastLeft&&x<CastLeft+CastWidth&&y>=762+PlayerDrop&&y<815+PlayerDrop;
  }
  int castSchool=-1;
  float castBegan,castLast,castOver,castPress;

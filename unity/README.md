@@ -6,9 +6,9 @@ The Unity player runs local duels using the August v2 design. The older web clie
 
 Open **Tome.exe** in `%LOCALAPPDATA%\TomeTCG\Game`. Keep the adjacent data and runtime folders with it.
 
-Choose **Duel Pip**, pick a quest and mark any starting pages to replace. Each turn you can learn a red spell and still attack with blue.
+Choose **Begin duel**. Three pages fly into your hand. Tap a side scroll or swipe to bring your quest to the front, then tap any pages to redraw. **Ready** keeps the open quest, makes the requested swaps and draws your fourth page. Each turn you can learn a red spell and still attack with blue.
 
-1. **Learn a page or skip.** Hover to inspect a page. Tap it to queue it and use **⇄** to switch colours, or drag it to a matching tome. Fire, vines or water appear on the page as you hover over a valid target. An invalid drop returns the page to your hand. A queued page rests loosely on the cover. The engraving counts only bound pages. Tap the strip marked **×** to send the page back to your hand, or queue another page to replace it.
+1. **Learn a page or skip.** Hover to inspect a page. Tap it to queue its first colour, or drag it to a matching tome. Fire, vines or water appear on the page as you hover over a valid target. A queued page rests loosely on the cover. The engraving counts only bound pages. Drag the loose page to another matching tome to change colours. To cancel, drag it back to your hand or tap the strip marked **×**.
 2. **Choose your attack.** Tap one of your tomes to pin it open. Tap a page or its **Choose** button, or use **No spell** for a basic attack. The lightning number previews the total before shields and separate hit effects. A hidden rival page can still change Star Chart’s bonus. You can skip learning by going straight to a tome. Changing the queued page or its colour clears your attack choice.
 3. **Cast.** Check the name and lightning total on the **Cast** button. Hover or hold **Cast** to preview the element, then release on the button to reveal both moves. Red beats green, green beats blue, and blue beats red. Ties hurt both players. Shields absorb damage before HP.
 
@@ -18,11 +18,13 @@ Choose **Duel Pip**, pick a quest and mark any starting pages to replace. Each t
 
 Open **Battle log** from the duel menu or tap **Log** on a recap. Use **Older** and **Newer** to browse three turns at a time, newest first. Tap a turn to compare spells, learned pages, health, power and shields. **More** and **Previous** page through longer event lists. **Back** returns to the same log page. Leaving the log restarts the recap timer if you opened it there. A new duel clears the log.
 
-Hover over either side’s tomes to open a preview. The board softens behind the book and returns to focus when it closes. Tap a draw pile to briefly show its page count. Each face-down sheet along the top represents one page in Pip’s hand. Hover over the fan or tap it for a brief count. Swipe across an open tome or tap its outer corners to turn the printed pages.
+Hover over either side’s tomes to open a preview. **No spell** is also available from the hover preview of your unlocked tomes. The board softens behind the book and returns to focus when it closes. Your pile briefly shows its count as pages are drawn. Tap either draw pile to check its count. Each face-down sheet along the top represents one page in Pip’s hand. Hover over the fan or tap it for a brief count. Swipe across an open tome or tap its outer corners to turn the printed pages.
 
 Hover over either quest scroll to turn it towards you. Pip’s scroll has a plum title and wax seal. Tap to bring the scroll to the centre. Completed tasks unroll above the current objective and upcoming tasks below it. Tap outside to roll it back up. Completing a task crosses it out as the scroll rolls to the next objective. Signed changes linger while the shield and lightning meters count to their new values. Finishing a whole quest triggers rising gold rings and a short fanfare.
 
 On your own scroll, **Abandon quest** requires confirmation and uses your learning action. Reopen the scroll and choose **Keep quest** to undo before casting.
+
+**Reach turn** uses the duel turn number. A milestone pays as that turn begins, or immediately on unlocking a quest if the turn has already passed. **Survive** objectives instead count full turns since the objective became active. Completed scrolls roll shut and burn away before the next one opens.
 
 The top-right menu offers **How to play**, **Mute** and **Concede** with confirmation. Tap outside to resume.
 
@@ -66,6 +68,8 @@ Run `.\Tome.exe -tomeTest` from the build folder for an automated duel. Keep the
 | `-dropCheck` | Drag the first page into its tome and undo it using the title strip |
 | `-galeCheck` | Gale returns Fireball after a clash, including the recap and flight back to hand |
 | `-awardCheck` | Quest completion, reward celebration and scroll transition |
+| `-bothAwards` | With `-awardCheck`, complete both sides’ quests together |
+| `-dealCheck` | Choose a different scroll, redraw a page and hover an empty book |
 | `-journalCheck` | Six sample turns, menu, battle log pages and a turn breakdown |
 | `-elementCheck` | Fire and water through the lift, page turn and settling animation |
 | `-greenCheck` | Leaves as both green tomes open |

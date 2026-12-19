@@ -54,11 +54,11 @@ public sealed partial class TomeApp : MonoBehaviour {
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../home.png");
   yield return new WaitForSeconds(.3f);
   ui.testTap=new Vector2(160,562);
-  yield return new WaitForSeconds(.3f);
+  yield return new WaitForSeconds(2.50f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../open.png");
   yield return new WaitForSeconds(.3f);
   ui.testTap=new Vector2(200,752);
-  yield return new WaitForSeconds(.4f);
+  yield return new WaitForSeconds(1.32f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../field.png");
   yield return new WaitForSeconds(.4f);
   ui.testTap=new Vector2(313,372+GameScreen.PlayerDrop);
@@ -134,12 +134,40 @@ public sealed partial class TomeApp : MonoBehaviour {
    }
   }
   ui.testTap=new Vector2(160,562);
-  yield return new WaitForSeconds(.4f);
+  yield return new WaitUntil(()=>ui.testTap.x<0);
+  float opening=Time.unscaledTime;
+  foreach(int ms in new[]{360,915,1090,1360,1560,1890,2340}){
+   while(Time.unscaledTime-opening<ms/1000f)yield return null;
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../deal-"+ms+".png");
+  }
+  yield return new WaitForSeconds(.22f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../deal.png");
   yield return new WaitForSeconds(.3f);
+  if(Environment.GetCommandLineArgs().Contains("-dealCheck")){
+   ui.testTap=new Vector2(317,101);
+   yield return new WaitForSeconds(.22f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../scroll-swap.png");
+   yield return new WaitForSeconds(.32f);
+   ui.testTap=new Vector2(75,575);
+   yield return new WaitForSeconds(.32f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../redraw.png");
+   yield return new WaitForSeconds(.25f);
+  }
   ui.testTap=new Vector2(200,752);
-  yield return new WaitForSeconds(.6f);
+  yield return new WaitForSeconds(.35f);
+  ScreenCapture.CaptureScreenshot(Application.dataPath+"/../fourth.png");
+  yield return new WaitForSeconds(1.05f);
   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../board.png");
+  if(Environment.GetCommandLineArgs().Contains("-dealCheck")){
+   ui.checkPointer=new Vector2(80,560);
+   yield return new WaitForSeconds(.62f);
+   ui.checkPointer=new Vector2(200,610);
+   yield return new WaitForSeconds(.25f);
+   ScreenCapture.CaptureScreenshot(Application.dataPath+"/../hover-empty.png");
+   yield return new WaitForSeconds(.23f);
+   ui.checkPointer=new Vector2(-1,-1);
+   yield return new WaitForSeconds(.36f);
+  }
   if(Environment.GetCommandLineArgs().Contains("-galeCheck")){
    yield return new WaitForSeconds(.2f);
    ui.GaleSample();
@@ -162,7 +190,7 @@ public sealed partial class TomeApp : MonoBehaviour {
     try{
      float start=Time.unscaledTime;
      string label=outcome>0?"victory":outcome<0?"defeat":"draw";
-     foreach(int ms in new[]{540,1010,1630,2250}){
+     foreach(int ms in new[]{540,1010,1630,2250,2470,2930}){
       while(Time.unscaledTime-start<ms/1000f)yield return null;
       ScreenCapture.CaptureScreenshot(Application.dataPath+"/../"+label+"-"+ms+".png");
      }
@@ -251,7 +279,7 @@ public sealed partial class TomeApp : MonoBehaviour {
   }
   if(Environment.GetCommandLineArgs().Contains("-awardCheck")){
    yield return new WaitForSeconds(.3f);
-   ui.AwardSample();
+   ui.AwardSample(Environment.GetCommandLineArgs().Contains("-bothAwards"));
    try{
     yield return new WaitForSeconds(1.04f);
     ScreenCapture.CaptureScreenshot(Application.dataPath+"/../versus.png");
@@ -261,7 +289,7 @@ public sealed partial class TomeApp : MonoBehaviour {
     ui.testTap=new Vector2(200,818);
     yield return new WaitUntil(()=>ui.testTap.x<0);
     float began=Time.unscaledTime;
-    foreach(int ms in new[]{290,520,820,1050,1390,1780,2350}){
+    foreach(int ms in new[]{290,520,820,1100,1290,1450,1780,1920,2080,2350,2670}){
      while(Time.unscaledTime-began<ms/1000f)yield return null;
      ScreenCapture.CaptureScreenshot(Application.dataPath+"/../award-"+ms+".png");
     }
@@ -383,7 +411,7 @@ public sealed partial class TomeApp : MonoBehaviour {
   readonly WizardView heroView=new WizardView(true),pipView=new WizardView(false);
   protected override void Wizard(bool hero,float x,float y,float w,float h,float charge,float release,float hurt,int colour,out float tipX,out float tipY){
    (hero?heroView:pipView).Draw(new Rect(x,y,w,h),time,charge,release,hurt,colour,out tipX,out tipY,
-                                FinaleAge,hero?MatchOutcome:-MatchOutcome);
+                                FinaleAge,hero?MatchOutcome:-MatchOutcome,TitlePose);
   }
   protected override void TomeLeaf(float x,float y,float size,float angle,float tilt){
    if(Event.current.type!=EventType.Repaint)return;
@@ -564,11 +592,6 @@ public sealed partial class TomeApp : MonoBehaviour {
    TablePiece(r,(own?2:0)+(selected?1:0),new Vector4(0,0,selected?1:0,own?1:0));
   }
   QuestScrollView scrolls;
-  protected override void QuestPreview(int questId){
-   int rows=QuestBook.Get(questId).tasks.Count;
-   float w=271f/(.76f+.25333f*(rows-1));
-   ScrollPaper(0,200,277-w*.126665f*(rows-1),w,1,0,questId,0,false,1);
-  }
   protected override void SkipClashAudio()=>source.Stop();
   readonly RenderTexture[] coated=new RenderTexture[3];
   readonly Material varnish=new Material(Resources.Load<Shader>("Design/Varnish"));
@@ -675,7 +698,7 @@ public sealed partial class TomeApp : MonoBehaviour {
    Color old=GUI.color;
    GUI.color=new Color(1,1,1,alpha);
    if(count==0)Box(x+7,y+14,32,36,Paper,8);
-   base.PileNumber(x,y,count,alpha);
+   base.PileNumber(x,count!=0&&x==336?y-13:y,count,alpha);
    GUI.color=old;
   }
   protected override void Text(float x,float y,float w,float h,string text,int size,string colour,bool title=false){
@@ -970,7 +993,7 @@ public sealed partial class TomeApp : MonoBehaviour {
    if(e.rawType==EventType.MouseUp&&e.button==0){
     bool pressed=pointerDown;
     pointerDown=false;
-    bool menuDrag=(Background=="title"||Background=="deal")&&(pointer-pressOrigin).sqrMagnitude>144;
+    bool menuDrag=(Background=="title"||OpeningBoard)&&(pointer-pressOrigin).sqrMagnitude>144;
     if(!pressed||Drop(pointer.x,py)||menuDrag||castPressed!=OnCast(pointer.x,py)){e.Use();return;}
    }
    if(style==null)style=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,padding=new RectOffset(),richText=false,wordWrap=false,clipping=TextClipping.Overflow};

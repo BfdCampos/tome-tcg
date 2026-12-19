@@ -107,19 +107,26 @@ public class Move {
 }
 public class Mage {
  public int hp=80,power=10,shield,absorbed,lost,wins,redLock,step,blueWins;
+ public int objectiveTurn=1;
  public List<Spell> deck=new List<Spell>(),hand=new List<Spell>();
  public readonly SpellTome[] books={new SpellTome(0),new SpellTome(1),new SpellTome(2)};
  public IEnumerable<Spell> All=>books.SelectMany(b=>b.CombatOrder);
  public List<int> quests=Enumerable.Range(0,QuestBook.Count).ToList();
  public int Quest=>quests.Count==0?-1:quests[0];
  public Spell Top(int c)=>books[c].Top;
- public void Draw(){if(deck.Count>0){hand.Add(deck[0]);deck.RemoveAt(0);}}
+ // The view replays only actual draws, never a returned page or an empty deck.
+ internal readonly List<(Spell page,int before)> draws=new List<(Spell,int)>();
+ public void Draw(){
+  if(deck.Count==0)return;
+  draws.Add((deck[0],deck.Count));
+  hand.Add(deck[0]);deck.RemoveAt(0);
+ }
  public void Hit(int n){
   int absorb=Math.Min(shield,n);shield-=absorb;absorbed+=absorb;
   int damage=Math.Min(hp,n-absorb);hp-=damage;lost+=damage;
  }
  public void Gain(int n)=>shield=Math.Min(20,shield+n);
- public void Advance(){quests.RemoveAt(0);step=0;}
+ public void Advance(int enteringTurn){quests.RemoveAt(0);step=0;objectiveTurn=enteringTurn;}
  public bool Legal(Move m,int turn){
   if(m.colour<0||m.colour>2||(m.colour==0&&redLock==turn))return false;
   if(m.abandon&&(Quest<0||m.prepare!=null))return false;

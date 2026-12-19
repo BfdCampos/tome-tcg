@@ -325,14 +325,21 @@ public partial class WizardModel {
         }
     }
 
+    // Keep the idle breath and blink. Lift the chin toward the camera and
+    // give a little two-beat wave, with the wrist clear of the brim.
+    public void Greet(float clock){
+        float t=clock%6f;
+        float wave=SmoothStep(0,1,(t-.25f)/.46f)*SmoothStep(0,1,(2.06f-t)/.53f);
+        root.localRotation=Quaternion.Euler(0,-5,0);
+        head.localRotation=Quaternion.Euler(10+2*Sin(clock*2.62f),5+2*Sin(clock*1.6f),-3+5*wave);
+        freeArm.localRotation=Quaternion.Euler(0,24*wave,-18+3*Sin(clock*2.62f)+wave*(37+8*Sin(10*t)));
+        hand.localRotation=Quaternion.Euler(0,0,24+2*Sin(clock*2.2f));
+    }
+
     // A complete reaction is sampled from elapsed seconds so that skipping
     // the clash, pausing, or dwelling on the result needs no animation state.
     public void React(float age,int result){
         float Ease(float start,float duration)=>SmoothStep(0,1,(age-start)/duration);
-        float Hop(float start,float duration){
-            float t=Clamp01((age-start)/duration);
-            return 4*t*(1-t);
-        }
         float turn=Ease(0,hero?.36f:.21f);
         float pivot=Sin(PI*turn);
         float pose=Ease(.08f,.33f);
@@ -342,11 +349,19 @@ public partial class WizardModel {
         float jump=0;
         root.localRotation=restRotation*Quaternion.Euler(0,turn*(hero?138:-18),0);
         if(result>0){
-            // A squat, two asymmetric leaps and a softer second landing.
+            // Repeat the pair of leaps, keeping the turn, breathing and
+            // expression on the uninterrupted result clock.
+            float beat=age%1.92f;
+            float Hop(float start,float duration){
+                float t=Clamp01((beat-start)/duration);
+                return 4*t*(1-t);
+            }
             float first=Hop(.34f,.42f),second=Hop(.84f,.34f);
             float bounce=first+.73f*second;
             float land=Hop(.72f,.14f)+.74f*Hop(1.15f,.18f);
-            float pump=Ease(.25f,.21f)-.54f*Ease(1.19f,.26f);
+            float pump=SmoothStep(0,1,(beat-.25f)/.21f)
+                      -.54f*SmoothStep(0,1,(beat-1.19f)/.26f)
+                      -.46f*SmoothStep(0,1,(beat-1.45f)/.38f);
             jump=.265f*bounce;
             SetFeet(bounce,first-second);
             crouch=.095f*Hop(.11f,.24f)+.074f*land;

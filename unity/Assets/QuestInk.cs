@@ -13,12 +13,13 @@ public sealed class QuestInk {
     static readonly Color32 Faded=new Color32(127,86,47,255);
     readonly Font title,body;
     readonly Texture2D equipment;
-    readonly Sheet[] sheets={new Sheet(),new Sheet()};
+    readonly Sheet[] sheets={new Sheet(),new Sheet(),new Sheet(),new Sheet(),new Sheet()};
 
     sealed class Sheet {
         public RenderTexture image;
         public string heading;
         public int step;
+        public bool titleOnly;
         public readonly string[] lines=new string[Tome.QuestBook.MaxSteps],rewards=new string[Tome.QuestBook.MaxSteps];
     }
 
@@ -32,7 +33,7 @@ public sealed class QuestInk {
     static string Read(string[] values,int i)=>
         values!=null&&i>=0&&i<values.Length?values[i]:null;
 
-    public RenderTexture Bake(int slot,string heading,string[] lines,string[] rewards,int step){
+    public RenderTexture Bake(int slot,string heading,string[] lines,string[] rewards,int step,bool titleOnly=false){
         var sheet=sheets[slot];
         int count=lines.Length;
         while(count>0&&string.IsNullOrEmpty(lines[count-1]))count--;
@@ -49,7 +50,7 @@ public sealed class QuestInk {
             };
         }
         bool changed=!sheet.image.IsCreated()||sheet.heading!=heading||
-                     sheet.step!=step;
+                     sheet.step!=step||sheet.titleOnly!=titleOnly;
         for(int i=0;i<sheet.lines.Length;i++){
             changed |= sheet.lines[i]!=Read(lines,i)||sheet.rewards[i]!=Read(rewards,i);
             sheet.lines[i]=Read(lines,i);
@@ -58,6 +59,7 @@ public sealed class QuestInk {
         if(!changed)return sheet.image;
         sheet.heading=heading;
         sheet.step=step;
+        sheet.titleOnly=titleOnly;
 
         var previous=RenderTexture.active;
         GL.PushMatrix();
@@ -67,7 +69,9 @@ public sealed class QuestInk {
             paper.SetFloat("_BakeHeight",0);
             RenderTexture.active=sheet.image;
             GL.LoadPixelMatrix(0,Width,0,height);
-            if(count==0){
+            if(titleOnly){
+                Print(title,heading,512,384+extra,708,102,Rust);
+            }else if(count==0){
                 Print(title,heading??"Journey complete",512,384,704,78,slot==1?Plum:Walnut);
             }else{
                 int active=Mathf.Clamp(step,0,count-1);

@@ -3,6 +3,7 @@ Shader "Tome/Ascension" {
   _MainTex("Source",2D)="white"{}
   _Moment("Seconds since reward",Range(0,1.8))=0
   _Complete("Final objective",Range(0,1))=0
+  _Rival("Violet light",Range(0,1))=0
  }
  SubShader {
   Pass {
@@ -12,7 +13,7 @@ Shader "Tome/Ascension" {
    #pragma fragment frag
    #pragma target 3.0
    #include "UnityCG.cginc"
-   float _Moment,_Complete;
+   float _Moment,_Complete,_Rival;
 
    // A luminous stroke with a narrow ivory centre and a softer amber wake.
    float filament(float d){
@@ -89,8 +90,10 @@ Shader "Tome/Ascension" {
      light+=glow*spark*(.77+.46*full)*(.18+.82*outside);
     }
 
-    float3 color=lerp(float3(1,.53,.07),float3(1,.88,.28),saturate(light*1.35));
-    color=lerp(color,float3(1,.99,.85),smoothstep(.68,1.5,light));
+    float3 base=lerp(float3(1,.53,.07),float3(.44,.09,.86),_Rival);
+    float3 rim=lerp(float3(1,.88,.28),float3(.82,.53,1),_Rival);
+    float3 color=lerp(base,rim,saturate(light*1.35));
+    color=lerp(color,lerp(float3(1,.99,.85),float3(1,.92,1),_Rival),smoothstep(.68,1.5,light));
     return float4(color,saturate(light*(.94+.21*full))*edges*fade);
    }
    ENDCG

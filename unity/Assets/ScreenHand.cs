@@ -78,7 +78,12 @@ public abstract partial class GameScreen {
   return -1;
  }
  public void Grab(float x,float y){
-  if(LibraryGrab(x,y)||LeafGrab(x,y))return;
+  if(ScrollGrab(x,y)||LibraryGrab(x,y)||LeafGrab(x,y))return;
+  if(page=="field"&&play.prepare!=null&&Math.Abs(x-LooseX(play.into))<=25&&Math.Abs(y-LooseY(play.into))<=33){
+   grabbed=play.prepare;returning=null;
+   downX=dragX=x;downY=dragY=y;lean=0;
+   return;
+  }
   int i=HandSlot(x,y);
   if(i<0)return;
   grabbed=me.hand[i];returning=null;
@@ -86,7 +91,7 @@ public abstract partial class GameScreen {
   downX=dragX=x;downY=dragY=y;lean=0;
  }
  public void DragTo(float x,float y){
-  if(LibraryDrag(x,y)||LeafDrag(x,y))return;
+  if(ScrollDrag(x,y)||LibraryDrag(x,y)||LeafDrag(x,y))return;
   if(grabbed==null)return;
   if(dragged==null&&(x-downX)*(x-downX)+(y-downY)*(y-downY)<36)return;
   dragged=grabbed;
@@ -103,10 +108,15 @@ public abstract partial class GameScreen {
   if(dropTarget!=previous)enteredTome=time;
  }
  public bool Drop(float x,float y){
-  if(LibraryDrop(x,y)||LeafDrop(x,y))return true;
+  if(ScrollDrop(x,y)||LibraryDrop(x,y)||LeafDrop(x,y))return true;
   DragTo(x,y);
   bool consumed=dragged!=null;
-  if(consumed&&dropTarget>=0){
+  if(consumed&&dragged==play.prepare&&dropTarget<0){
+   if(y>=645){
+    CancelQueued();
+    flying=null; // ReleasePage continues from the actual pointer position.
+   }else dropTarget=play.into;
+  }else if(consumed&&dropTarget>=0){
    Prepare(dragged,dropTarget);
    dismissed=dropTarget;
    Sound(0);
@@ -115,9 +125,10 @@ public abstract partial class GameScreen {
   return consumed;
  }
  public void CancelDrag(){
+  CancelScrollDrag();
   CancelLibraryDrag();
   CancelLeafDrag();
-  ReleasePage(-1);
+  ReleasePage(dragged!=null&&dragged==play.prepare?play.into:-1);
  }
  void ReleasePage(int destination){
   if(dragged!=null){
@@ -195,10 +206,12 @@ public abstract partial class GameScreen {
    if(lift[front]==0)front=-1;
   }
   FlyBack();
+  if(page=="field")DrawDeckFlights();
 
   void DrawPage(int i){
    var s=me.hand[i];
    if(s==dragged||s==returning||s==flying)return;
+   if(page=="field"&&IsArriving(s))return;
    float t=lift[i],e=t*t*(3-2*t);
    float angle=Arc(i)*10*(1-e);
    float cx=Centre(i),cy=RestY(i);

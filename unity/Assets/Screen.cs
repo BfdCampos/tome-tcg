@@ -53,7 +53,7 @@ public abstract partial class GameScreen {
   bool gilded=gold&&f!=null;
   float light=hover*(1-press);
   float cx=x+w*.5f,cy=y+h*.5f;
-  float scale=1+light*(page=="open"&&y==81?.014f:.034f)-.046f*press;
+  float scale=1+light*.034f-.046f*press;
   float bw=w*scale,bh=h*scale,bx=cx-bw*.5f,by=cy-bh*.5f;
   float depth=1+.16f*light-.31f*press;
   Picture("shadow",cx-w*depth*.5f,cy-h*.25f,w*depth,h*depth);
@@ -75,8 +75,9 @@ public abstract partial class GameScreen {
     f==null?Dim:gilded?Ink:Paper,true);
  }
  public const float CanvasHeight=400f*852/393;
- protected string Background=>page=="home"?"title":page=="open"?"deal":page=="journal"||page=="field"||page=="book"||page=="clash"||page=="result"||page=="help"||page=="quests"?"sky":"playmat";
- protected float Inset=>page=="journal"||page=="field"||page=="book"||page=="quests"||page=="result"||page=="clash"||(page=="help"&&back=="field")?14:(CanvasHeight-800)/2;
+ protected bool OpeningBoard=>page=="open";
+ protected string Background=>page=="home"?"title":OpeningBoard||page=="journal"||page=="field"||page=="book"||page=="clash"||page=="result"||page=="help"||page=="quests"?"sky":"playmat";
+ protected float Inset=>OpeningBoard||page=="journal"||page=="field"||page=="book"||page=="quests"||page=="result"||page=="clash"||(page=="help"&&back=="field")?14:(CanvasHeight-800)/2;
  void Bottom(string s,Action f)=>Button(18,page=="field"?760:730,364,60,s,f,true,18);
  void Go(string next){
   // Time spent inspecting a book, scroll or log should never consume
@@ -114,12 +115,20 @@ public abstract partial class GameScreen {
  }
  void Start(){
   game=new Match(lib,Environment.TickCount);swap.Clear();quest=0;Go("open");
+  reward=null;play=new Move();ResetHand();ResetTurn();
+  Array.Clear(coverTravel,0,coverTravel.Length);
+  bookTarget=dismissed=-1;
+  shownPile=null;fanHover=handPeekUntil=0;
+  Array.Clear(dealLift,0,3);
+  StartDeal(.80f,.28f);
  }
  void Next(){
   // Both skip and the recap timer leave through this handoff. The next
   // move must see the paid quest and the new draw, never a pending turn.
+  bool opening=OpeningBoard;
   game.FinishClash();
   ResetHand();play=new Move();enemy=game.Think(pip,me);Go("field");
+  StartDeal(opening?.18f:0,.19f);
   if(game.ReturnedToPlayer!=null)
    FlyToHand(game.ReturnedToPlayer,game.history[game.history.Count-1].player.colour,.46f);
   BeginAwards();

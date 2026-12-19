@@ -31,6 +31,7 @@ public partial class Match {
   }
  }
  public void Open(Mage p,int slot,IEnumerable<Spell> swap){
+  p.draws.Clear();
   int q=p.quests[slot];p.quests.RemoveAt(slot);Shuffle(p.quests);p.quests.Insert(0,q);
   var old=swap.ToList();
   foreach(var s in old)if(!p.hand.Remove(s))throw new ArgumentException();
@@ -69,7 +70,7 @@ public partial class Match {
   events.Add(Who(p)+" drew a page and buried one");
  }
  void Reveal(Mage p,Move m){
-  if(m.abandon){p.Advance();events.Add(Who(p)+" abandoned a quest");}
+  if(m.abandon){p.Advance(turn+1);events.Add(Who(p)+" abandoned a quest");}
   if(m.prepare!=null){
    p.hand.Remove(m.prepare);m.prepare.colour=m.into;p.books[m.into].Add(m.prepare);
    if(m.prepare.Effect==18)Filter(p);
@@ -185,6 +186,7 @@ public partial class Match {
   if(AwaitingRewards)throw new InvalidOperationException("The previous clash is still pending.");
   if(Over||!player.Legal(a,turn)||!bot.Legal(b,turn))throw new ArgumentException("Illegal commitment");
   events.Clear();
+  player.draws.Clear();bot.draws.Clear();
   ReturnedToPlayer=null;
   Reveal(player,a);Reveal(bot,b);
   var mine=Snapshot(player,a);
@@ -204,6 +206,10 @@ public partial class Match {
  public void FinishClash(){
   if(!AwaitingRewards)return;
   bool x=Check(player,pendingPlayer,result),y=Check(bot,pendingBot,-result);
+  if(!Over){
+   x|=Check(player,pendingPlayer,result,true);
+   y|=Check(bot,pendingBot,-result,true);
+  }
   var t=Strongest(bot,bot.books.Select(l=>l.Top));
   var u=Strongest(player,player.books.Select(l=>l.Top));
   if(x)Remove(bot,t,16);

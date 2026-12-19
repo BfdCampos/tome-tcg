@@ -46,7 +46,11 @@ public abstract partial class GameScreen {
   T(25,20-7*bounce,350,64,title,37+(int)(5*bounce),RecapInk,true);
   RecapSpells();
   CombatChanges(Math.Max(.61f,time-impactTime));
-  PageReturn(game.history[game.history.Count-1],over?664:613,time-started);
+  var turn=game.history[game.history.Count-1];
+  // Two simultaneous quest scrolls use this line for their celebration first.
+  bool captions=over&&turn.player.Awarded&&turn.bot.Awarded&&(turn.player.Completed||turn.bot.Completed);
+  if(!captions||FinaleAge>=1.46f)
+   PageReturn(turn,over?675:613,captions?FinaleAge-1.46f:time-started);
   if(!over&&time-started>=.3f)Tap(0,-Inset,400,CanvasHeight,Next);
   Button(146,688,108,44,"Log",OpenJournal);
   if(over){

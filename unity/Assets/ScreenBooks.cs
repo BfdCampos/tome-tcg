@@ -77,9 +77,13 @@ public abstract partial class GameScreen {
             // Bridge the air between a cover and its open pages. A player
             // can move onto a page and choose it without clicking twice.
             bool overLeaf=mouseX>=21&&mouseX<=379&&mouseY>=215&&mouseY<510&&!(mouseX>=330&&mouseY>=449);
+            // Crossing a neighbouring socket on the way down to No spell
+            // must not silently change the chosen school.
+            if(bookTarget>=0&&bookTarget<3&&coverTravel[bookTarget]>=.83f&&
+               mouseX>=94&&mouseX<=306&&mouseY>=579&&mouseY<639)target=bookTarget;
             if(target>=0)leftCoverAt=time;
             else if(bookTarget>=0&&coverTravel[bookTarget]>=.83f&&
-                    PreviewCount(bookTarget)>0&&(overLeaf||
+                    (PreviewCount(bookTarget)>0||bookTarget<3)&&(overLeaf||
                     mouseY>=510&&mouseY<515&&time-leftCoverAt<.18f))target=bookTarget;
         }
         float dt = Math.Max(0,time-lastBookTime);
@@ -191,7 +195,7 @@ public abstract partial class GameScreen {
             TomeSocket(own,cx,cy,w,h,dragging?legal:selected||pending);
             if(coverTravel[id]<=0){
                 EngravedTome(c,cx,cy,w,h,1,BoundCount(id));
-                if(queued&&(returning!=top||time-releaseAt>=SettleTime))
+                if(queued&&dragged!=top&&(returning!=top||time-releaseAt>=SettleTime))
                     LoosePage(c,LooseX(c),LooseY(c),LooseAngle,1);
                 if(legal&&dropTarget!=c)DropRim(c,cx,cy,w,h);
                 if(top!=null)SpellSlip(p,id,top);
@@ -422,9 +426,9 @@ public abstract partial class GameScreen {
             }
             Tap(sign<0?14:317,214,69,65,()=>Turn(d));
         }
-        if(!pinned)return;
+        if(owner!=me)return;
         if(locked)T(40,575,320,50,"Locked this turn",18,RecapInk,true);
-        else if(owner==me){
+        else{
             int total=game.PreviewAttack(me,null,c,play);
             Button(101,582,198,56,NoSpell,()=>ChooseFromBook(id,null),count==0,18,(cx,cy,k)=>{
                 T(cx-66*k,cy-15,78*k,30,NoSpell,17,count==0?Ink:Paper,true);
